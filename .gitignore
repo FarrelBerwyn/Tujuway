@@ -1,0 +1,8 @@
+# Local tooling
+.claude/
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Build output (GitHub Actions builds and deploys it)
+dist/

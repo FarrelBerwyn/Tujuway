@@ -1,0 +1,1836 @@
+<title>Tujuway</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: full-screen 3D world, game HUD pinned to the four corners (progress top-left, Atur/Peta top-right, joystick bottom-left, Info/Scan bottom-right), booth cards above the bottom row. Single deliberate night-purple game look. */
+:root{
+  --void:#221c3d; --panel:rgba(32,25,62,.92); --panel-solid:#2a2250; --line:#efeaff; --ink:#ffffff; --muted:#c3b9ec;
+  --accent:#ff5fa8; --mint:#4fdcbc; --sun:#ffd166; --danger:#ff6b6b;
+  --font:"Fredoka", ui-rounded, "Segoe UI", system-ui, sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--void);color:var(--ink);font-family:var(--font);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
+#world{position:fixed;inset:0;display:block;width:100%;height:100%}
+.hud{position:fixed;z-index:5;font-family:var(--font)}
+button{font-family:var(--font);cursor:pointer}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.chunk{background:var(--panel);color:var(--ink);border:3px solid var(--line);border-radius:12px;box-shadow:0 4px 0 rgba(0,0,0,.35);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.chunk:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+
+#progress{top:calc(env(safe-area-inset-top,0px) + 12px);left:max(14px,env(safe-area-inset-left,0px));width:min(46vw,340px);height:30px;padding:0;border-radius:6px;overflow:hidden}
+#progress .fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,var(--mint),#7ff0d4);transition:width .5s}
+#progress .ticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/6 - 2px),rgba(0,0,0,.45) calc(100%/6 - 2px) calc(100%/6))}
+#progress span{position:relative;display:block;padding:0 10px;line-height:24px;font-size:13px;font-weight:700;letter-spacing:.06em;text-shadow:0 1px 2px #000}
+
+#missionTab{top:calc(env(safe-area-inset-top,0px) + 58px);left:env(safe-area-inset-left,0px);width:30px;height:96px;border-left:0;border-radius:0 10px 10px 0;writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;padding:0}
+#missionTab:active{transform:rotate(180deg) translateY(-2px)}
+#missions{top:calc(env(safe-area-inset-top,0px) + 54px);left:max(40px,calc(env(safe-area-inset-left,0px) + 40px));width:min(78vw,300px);padding:12px 14px;border-radius:12px;text-transform:none;letter-spacing:0}
+#missions h3,.sheet h3{margin:0 0 8px;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--sun)}
+#missions ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px;font-weight:500}
+#missions li{display:flex;gap:8px;align-items:flex-start;color:var(--muted)}
+#missions li .box{flex:none;width:16px;height:16px;border:2px solid var(--muted);border-radius:4px;margin-top:2px}
+#missions li.done{color:var(--ink)}
+#missions li.done .box{background:var(--mint);border-color:var(--mint)}
+#missions li small{display:block;color:var(--muted);font-size:12px}
+
+#topRight{top:calc(env(safe-area-inset-top,0px) + 10px);right:max(14px,env(safe-area-inset-right,0px));display:flex;gap:8px;z-index:7}
+.sq{width:58px;height:54px;display:grid;place-items:center;font-size:12px;padding:4px}
+.sq svg{width:24px;height:24px;display:block;margin:0 auto 2px}
+
+#bottomRight{bottom:calc(env(safe-area-inset-bottom,0px) + 14px);right:max(14px,env(safe-area-inset-right,0px));display:flex;gap:10px}
+.act{width:74px;height:70px;font-size:13px;padding:4px;display:grid;place-items:center}
+.act svg{width:28px;height:28px;display:block;margin:0 auto 2px}
+.act[disabled]{opacity:.38;cursor:not-allowed}
+
+#status{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);left:50%;transform:translateX(-50%);font-size:12px;font-weight:500;color:var(--muted);text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none;max-width:52vw;overflow:hidden;text-overflow:ellipsis}
+
+#cards{left:max(14px,env(safe-area-inset-left,0px));right:max(14px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 98px);display:flex;gap:10px;overflow-x:auto;padding:4px 2px;scrollbar-width:none;justify-content:center;pointer-events:none}
+#cards::-webkit-scrollbar{display:none}
+#cards:empty{display:none}
+.card{pointer-events:auto;flex:none;min-width:150px;max-width:210px;text-align:left;background:var(--panel);border:3px solid var(--accent);border-radius:12px;padding:8px 10px;color:var(--ink);box-shadow:0 4px 0 rgba(0,0,0,.35);animation:pop .25s ease-out}
+.card b{display:flex;justify-content:space-between;gap:8px;font-size:15px;letter-spacing:.04em}
+.card b em{font-style:normal;font-size:12px;color:var(--sun);font-weight:600;font-variant-numeric:tabular-nums;flex:none}
+.card b i{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.3}
+@keyframes pop{from{transform:translateY(8px) scale(.96)}to{transform:none}}
+#multi{bottom:calc(env(safe-area-inset-bottom,0px) + 188px);left:50%;transform:translateX(-50%);background:var(--accent);color:#2a0f22;font-weight:700;font-size:13px;letter-spacing:.05em;text-transform:uppercase;padding:4px 12px;border-radius:999px;box-shadow:0 3px 0 rgba(0,0,0,.3);pointer-events:none}
+
+#joy{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:max(16px,env(safe-area-inset-left,0px));width:112px;height:112px;border-radius:50%;background:rgba(32,25,62,.55);border:3px solid rgba(239,234,255,.6);touch-action:none}
+#joy .knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:var(--line);box-shadow:0 3px 0 rgba(0,0,0,.35)}
+
+.overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(18,13,36,.62);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+.sheet{background:var(--panel-solid);border:3px solid var(--line);border-radius:16px;padding:18px;width:min(440px,100%);max-height:calc(100% - 32px);overflow:auto;box-shadow:0 6px 0 rgba(0,0,0,.4);user-select:text;-webkit-user-select:text}
+.sheet p{margin:0 0 10px;color:var(--muted);font-size:14px;line-height:1.45}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pill{border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600}
+.pill.on{background:var(--line);color:var(--void)}
+.primary[disabled]{opacity:.45;cursor:not-allowed}
+.primary{background:var(--accent);color:#2a0f22;border:3px solid var(--line);border-radius:12px;padding:10px 16px;font-size:16px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+.secondary{background:transparent;color:var(--ink);border:3px solid var(--line);border-radius:12px;padding:10px 16px;font-size:15px;font-weight:600}
+.swatch{width:34px;height:34px;border-radius:50%;border:3px solid transparent;padding:0}
+.swatch.on{border-color:var(--line);box-shadow:0 0 0 2px var(--void) inset}
+.logo{font-size:28px;font-weight:700;letter-spacing:.02em;margin:0 0 2px;line-height:1.1}
+.logo span{color:var(--accent)}
+.kicker{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--sun);font-weight:600;margin:0 0 6px}
+.brandlist{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;padding:0;list-style:none}
+.brandlist li{background:rgba(255,255,255,.08);border-radius:8px;padding:4px 9px;font-size:14px}
+label.field{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px;font-weight:500}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.calib{border:2px dashed rgba(239,234,255,.35);border-radius:12px;padding:10px 12px;margin-top:12px}
+.calib ol{margin:6px 0 8px;padding-left:20px;color:var(--muted);font-size:13.5px;line-height:1.45}
+.calib .row{margin:6px 0 0}
+.note{font-size:12.5px;color:var(--muted)}
+.close{float:right;margin:-6px -6px 0 0;width:36px;height:36px;border-radius:50%;border:3px solid var(--line);background:transparent;color:var(--ink);font-size:18px;line-height:1;font-weight:700}
+
+#mapView{position:fixed;inset:0;z-index:15;background:rgba(18,13,36,.86);display:grid;place-items:center;padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) max(16px,env(safe-area-inset-left,0px))}
+#mapFrame{position:relative;width:100%;height:100%;max-width:1100px;border:4px solid var(--line);border-radius:22px;background:#2e2557;overflow:hidden}
+#mapCanvas{width:100%;height:100%;display:block}
+#mapClose{position:absolute;top:12px;left:12px;width:46px;height:46px;border-radius:50%;font-size:22px;padding:0}
+#mapCaption{position:absolute;right:16px;bottom:12px;font-size:13px;color:var(--muted)}
+
+.sq{position:relative}
+.badge{position:absolute;top:-9px;right:-9px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--accent);color:#2a0f22;border:2px solid var(--line);font-size:12px;font-weight:700;line-height:18px;text-align:center}
+.clock{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
+.clock b{font-size:20px;font-variant-numeric:tabular-nums}
+.clock span{font-size:12px;color:var(--sun);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.sec{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--sun);font-weight:600;margin:16px 0 0}
+.ev{display:grid;grid-template-columns:92px 1fr;gap:2px 10px;padding:10px 0;border-top:1px solid rgba(239,234,255,.14)}
+.ev .tm{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;grid-row:span 3}
+.ev.live .tm{color:var(--mint)}
+.ev .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.chip{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:999px;padding:2px 8px;color:#21183f}
+.ev .ttl{font-size:14px;line-height:1.35;color:var(--ink)}
+.ev .where{font-size:12.5px;color:var(--muted)}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--mint)}
+.empty{color:var(--muted);font-size:13.5px;margin:6px 0 0}
+#topStack{position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 74px);left:50%;transform:translateX(-50%);width:min(92vw,460px);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#announce{pointer-events:auto;width:100%;box-sizing:border-box;background:var(--panel-solid);border:3px solid var(--mint);border-radius:14px;padding:10px 12px;box-shadow:0 4px 0 rgba(0,0,0,.35);display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start}
+#announce svg{width:26px;height:26px;color:var(--mint);grid-row:span 3}
+#announce .k{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mint);font-weight:700}
+#announce p{margin:0;font-size:14.5px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
+#announce .row{margin:4px 0 0;gap:6px}
+.mini{border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:700}
+.mini.fill{background:var(--mint);border-color:var(--mint);color:#10241f}
+#hallBanner{background:var(--sun);color:#2c2108;border:3px solid var(--line);border-radius:14px;padding:6px 14px;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.35);max-width:min(88vw,460px);pointer-events:none}
+#hallBanner b{display:block;font-size:15px;letter-spacing:.03em}
+#hallBanner span{display:block;font-size:13px;font-weight:500}
+#hallBanner.pink{background:var(--accent);color:#2a0f22}
+#guideCancel{pointer-events:auto;margin-top:4px;background:rgba(0,0,0,.18);color:inherit;border:2px solid currentColor;border-radius:999px;padding:2px 12px;font-size:12.5px;font-weight:700}
+#focusPanel{bottom:calc(env(safe-area-inset-bottom,0px) + 24px);left:50%;transform:translateX(-50%);width:min(calc(100vw - 32px),340px);background:var(--panel-solid);border:3px solid var(--accent);border-radius:16px;padding:12px 16px 14px;text-align:center;box-shadow:0 6px 0 rgba(0,0,0,.4)}
+#focusPanel .kicker{margin:0 0 2px}
+#focusPanel b{display:block;font-size:22px;line-height:1.2}
+#focusPanel span{display:block;font-size:13.5px;color:var(--muted);margin-top:2px}
+#focusPanel .row{justify-content:center;margin:12px 0 0}
+#focusPanel .primary{min-width:120px}
+body.focusing #cards,body.focusing #multi,body.focusing #joy,body.focusing #bottomRight{visibility:hidden}
+
+#searchWrap{position:relative;display:flex}
+#btnSearch{display:none}
+#searchBox{display:flex;align-items:center;gap:8px;height:54px;width:clamp(170px,22vw,260px);padding:0 12px;box-sizing:border-box;text-transform:none;letter-spacing:0;cursor:text}
+#searchBox svg{flex:none;width:20px;height:20px;color:var(--muted)}
+#searchBox input{flex:1;min-width:0;height:100%;background:transparent;border:0;color:var(--ink);font:600 15px var(--font);outline:none}
+#searchBox input::placeholder{color:var(--muted);font-weight:500}
+#searchBox input::-webkit-search-cancel-button{filter:invert(1)}
+#searchBox:focus-within{border-color:var(--sun)}
+#suggest{position:absolute;top:calc(100% + 8px);right:0;width:min(380px,calc(100vw - 28px));max-height:min(60vh,420px);overflow:auto;background:var(--panel-solid);border:3px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 6px 0 rgba(0,0,0,.35);z-index:8}
+.sug{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;background:transparent;border:0;border-radius:10px;padding:8px 10px;color:var(--ink);font-family:var(--font)}
+.sug:hover,.sug.on{background:rgba(255,255,255,.1)}
+.sug .nm{font-size:15px;font-weight:600;min-width:0}
+.sug mark{background:var(--sun);color:#2c2108;border-radius:3px;padding:0 1px}
+.sug .cd{font-size:12px;font-weight:700;color:var(--sun);align-self:center;letter-spacing:.04em}
+.sug .sub{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
+.sug-hint{padding:9px 10px;color:var(--muted);font-size:13.5px}
+.sug-hint.small{padding:6px 10px 2px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--sun);font-weight:600}
+/* Roles */
+.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;margin:6px 0 4px}
+.role{position:relative;text-align:left;background:rgba(255,255,255,.05);border:3px solid rgba(239,234,255,.35);border-radius:12px;padding:9px 10px;color:var(--ink);font-family:var(--font);min-height:72px}
+.role b{display:block;font-size:15px}
+.role small{display:block;font-size:12px;color:var(--muted);line-height:1.3;margin-top:2px}
+.role.on{border-color:var(--accent);background:rgba(255,95,168,.14)}
+.role[disabled]{opacity:.45;cursor:not-allowed}
+.role .tag{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sun);margin-bottom:1px}
+.codeRow{display:flex;gap:8px;margin-top:8px}
+.codeRow input,.dash textarea,.dash select{flex:1;min-width:0;background:rgba(255,255,255,.07);border:2px solid rgba(239,234,255,.4);border-radius:10px;color:var(--ink);font:600 15px var(--font);padding:8px 10px;text-transform:uppercase;letter-spacing:.06em}
+.dash textarea{text-transform:none;letter-spacing:0;font-weight:500;resize:vertical;min-height:70px;width:100%;box-sizing:border-box}
+.dash select{text-transform:none;letter-spacing:0;font-weight:500;width:100%}
+.msg{font-size:13px;margin:6px 0 0;color:var(--muted)}
+.msg.ok{color:var(--mint)}.msg.bad{color:var(--danger)}
+/* Organizer dashboard */
+.dash{position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 12px);left:max(12px,env(safe-area-inset-left,0px));width:min(360px,calc(100vw - 24px));max-height:calc(100% - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;background:var(--panel-solid);border:3px solid var(--line);border-radius:16px;box-shadow:0 6px 0 rgba(0,0,0,.4);padding:12px 14px 14px;box-sizing:border-box;user-select:text;-webkit-user-select:text}
+.dash-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dash-head b{font-size:17px;letter-spacing:.02em;flex:1}
+.dash-sync{width:100%;font-size:12px;color:var(--mint);font-weight:600}
+.dash-sync.warn{color:var(--sun)}
+.tabs{display:flex;gap:6px;margin:10px 0 8px;border-bottom:2px solid rgba(239,234,255,.15);padding-bottom:8px}
+.tabs button{flex:1;background:transparent;border:2px solid transparent;color:var(--muted);border-radius:10px;padding:6px 4px;font:700 13px var(--font);letter-spacing:.05em;text-transform:uppercase}
+.tabs button.on{border-color:var(--line);color:var(--ink);background:rgba(255,255,255,.07)}
+.dash h4{margin:12px 0 4px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--sun)}
+.selCard{border:2px solid rgba(239,234,255,.2);border-radius:12px;padding:10px 12px}
+.selCard b{display:block;font-size:17px}
+.selCard .meta{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:2px}
+.selCard .prob{font-size:13px;color:var(--danger);font-weight:600;margin-top:4px}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.tools button{background:rgba(255,255,255,.07);border:2px solid rgba(239,234,255,.4);color:var(--ink);border-radius:10px;padding:7px 4px;font:600 13px var(--font)}
+.tools button[disabled]{opacity:.35;cursor:not-allowed}
+.chk{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);margin-top:10px}
+.chk input{accent-color:var(--accent);width:16px;height:16px}
+.dirty{font-size:13.5px;margin:10px 0 0;color:var(--muted)}
+.dirty b{color:var(--sun)}
+.roleRow{border-top:1px solid rgba(239,234,255,.14);padding:10px 0;display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center}
+.roleRow .nm{font-weight:700;font-size:15px}
+.roleRow .st{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
+.roleRow .code{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.roleRow code{font:700 15px ui-monospace,Consolas,monospace;letter-spacing:.08em;background:rgba(255,255,255,.08);border-radius:6px;padding:3px 8px;user-select:all}
+.annNow{border:2px dashed rgba(79,220,188,.6);border-radius:12px;padding:8px 10px;font-size:13.5px;margin-top:8px}
+body.org #progress,body.org #missionTab,body.org #missions,body.org #btnNotif,body.org #btnSettings,body.org #btnMap,body.org #cards,body.org #multi,body.org #joy,body.org #bottomRight,body.org #status,body.org #hallBanner,body.org #announce,body.org #focusPanel{display:none!important}
+@media (min-width:521px){ body.org #topStack{left:calc(50% + 190px);width:min(calc(100vw - 420px),460px)} }
+@media (max-width:520px){
+  .dash{top:auto;bottom:max(10px,env(safe-area-inset-bottom,0px));max-height:52vh}
+  body.org #topStack{top:calc(env(safe-area-inset-top,0px) + 70px)}
+}
+#toast{background:var(--sun);color:#2c2108;font-weight:700;padding:8px 16px;border-radius:999px;font-size:14px;box-shadow:0 3px 0 rgba(0,0,0,.3);pointer-events:none;max-width:86vw;text-align:center}
+
+@media (max-width:520px){
+  #progress{width:min(34vw,calc(100vw - 260px))}
+  #btnSearch{display:grid}
+  #searchBox{display:none}
+  #searchWrap.open #searchBox{display:flex;position:fixed;z-index:9;top:calc(env(safe-area-inset-top,0px) + 70px);left:max(14px,env(safe-area-inset-left,0px));right:max(14px,env(safe-area-inset-right,0px));width:auto;background:var(--panel-solid)}
+  #searchWrap.open #suggest{position:fixed;top:calc(env(safe-area-inset-top,0px) + 132px);left:max(14px,env(safe-area-inset-left,0px));right:max(14px,env(safe-area-inset-right,0px));width:auto}
+  #progress span{font-size:11.5px;padding:0 7px}
+  #topRight{gap:6px}
+  .sq{width:50px;height:48px;font-size:10.5px}
+  .sq svg{width:20px;height:20px}
+  .act{width:64px;height:62px;font-size:11.5px}
+  #joy{width:96px;height:96px}
+  #cards{justify-content:flex-start;bottom:calc(env(safe-area-inset-bottom,0px) + 118px)}
+  #multi{bottom:calc(env(safe-area-inset-bottom,0px) + 206px)}
+  #status{bottom:calc(env(safe-area-inset-bottom,0px) + 92px);max-width:90vw}
+}
+@media (prefers-reduced-motion:reduce){.card{animation:none}#progress .fill{transition:none}}
+</style>
+
+<canvas id="world" aria-label="Peta 3D Main Lobby IMBEX 2026"></canvas>
+
+<div id="progress" class="hud chunk" role="progressbar" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><div class="fill"></div><div class="ticks"></div><span id="progressText">MISI SELESAI 0/6</span></div>
+<div id="topStack">
+<div id="announce" hidden role="status" aria-live="polite">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h3l7 4V6L7 10z"/><path d="M17.5 9.5a3.5 3.5 0 0 1 0 5M19.8 7.2a7 7 0 0 1 0 9.6"/></svg>
+  <span class="k">Pengarahan Organizer</span>
+  <p id="annText"></p>
+  <div class="row"><button class="mini fill" id="annGo" hidden>Tunjukkan jalan</button><button class="mini" id="annClose">Tutup</button></div>
+</div>
+<div id="hallBanner" hidden><b id="hallTitle">Main Lobby selesai!</b><span id="hallSub">Ikuti panah kuning ke Assembly Hall</span><button id="guideCancel" hidden>Batal</button></div>
+<div id="toast" hidden></div>
+</div>
+<div id="focusPanel" class="hud" hidden role="dialog" aria-labelledby="focusName">
+  <p class="kicker">Booth yang kamu cari</p>
+  <b id="focusName">Mooimom</b>
+  <span id="focusMeta">Booth M-A01</span>
+  <div class="row"><button class="primary" id="focusOk">Oke</button><button class="secondary" id="focusCancel">Batal</button></div>
+</div>
+<button id="missionTab" class="hud chunk" aria-expanded="false" aria-controls="missions">Misi</button>
+<div id="missions" class="hud chunk" hidden>
+  <h3>Misi di Main Lobby</h3>
+  <ul id="missionList"></ul>
+</div>
+
+<div id="topRight" class="hud">
+  <div id="searchWrap">
+    <button id="btnSearch" class="chunk sq" aria-label="Cari booth"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>Cari</span></button>
+    <label id="searchBox" class="chunk" for="searchInput">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+      <input id="searchInput" type="search" placeholder="Cari booth atau brand" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="suggest" aria-label="Cari nama booth atau brand">
+    </label>
+    <div id="suggest" role="listbox" hidden></div>
+  </div>
+  <button id="btnNotif" class="chunk sq" aria-label="Notifikasi stage"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2H4.4z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>Notif</span><b id="notifBadge" class="badge" hidden>0</b></button>
+  <button id="btnSettings" class="chunk sq" aria-label="Atur"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Atur</span></button>
+  <button id="btnMap" class="chunk sq" aria-label="Peta keseluruhan"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 6l6-2.5 6 2.5 6-2.5v14.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 3.5v14.5M15 6v14.5"/></svg>Peta</span></button>
+</div>
+
+<div id="multi" class="hud" hidden></div>
+<div id="cards" class="hud" aria-live="polite"></div>
+
+<div id="joy" class="hud" aria-hidden="true"><div class="knob"></div></div>
+
+<div id="bottomRight" class="hud">
+  <button id="btnInfo" class="chunk act" disabled><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.2v.6"/></svg>Info</span></button>
+  <button id="btnScan" class="chunk act" disabled><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 13v3"/></svg>Scan QR</span></button>
+</div>
+
+<div id="status" class="hud">Memuat peta…</div>
+
+<div id="orgDash" class="dash" hidden role="region" aria-label="Dashboard Organizer">
+  <div class="dash-head"><b>Dashboard Organizer</b><button class="mini" id="orgExit">Keluar</button><span class="dash-sync" id="syncState">Memuat…</span></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="layout" class="on">Layout</button>
+    <button role="tab" data-tab="arahan">Pengarahan</button>
+    <button role="tab" data-tab="role">Role</button>
+  </div>
+  <section data-panel="layout">
+    <p class="msg">Klik booth untuk memilih, seret untuk memindah. Seret lantai kosong untuk menggeser peta. Cari booth lewat kolom Cari.</p>
+    <h4>Booth terpilih</h4>
+    <div class="selCard" id="selCard"><span class="msg">Belum ada booth dipilih.</span></div>
+    <div class="tools">
+      <button id="tRot90" title="Putar 90° (R)">Putar 90°</button>
+      <button id="tRotL" title="Putar 15° ke kiri (Q)">↺ 15°</button>
+      <button id="tRotR" title="Putar 15° ke kanan (E)">↻ 15°</button>
+      <button id="tSwap" title="Horizontal / vertikal (H)">H / V</button>
+      <button id="tReset" title="Kembali ke posisi floorplan">Reset</button>
+      <button id="tDeselect" title="Lepas pilihan (Esc)">Lepas</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="snap" checked> Snap ke grid 0,5 m</label>
+    <p class="dirty" id="dirtyInfo"></p>
+    <div class="row"><button class="primary" id="publishBtn">Publikasikan ke Visitor</button><button class="secondary" id="discardBtn">Batalkan</button></div>
+  </section>
+  <section data-panel="arahan" hidden>
+    <p class="msg">Pesan muncul sebagai kartu kecil di layar semua Visitor, tanpa menghentikan aktivitas mereka.</p>
+    <h4><label for="annInput">Pesan (maks. 140 karakter)</label></h4>
+    <textarea id="annInput" maxlength="140" placeholder="Contoh: Lucky draw dimulai jam 15.00 di Plenary Stage"></textarea>
+    <h4><label for="annBooth">Arahkan ke booth (opsional)</label></h4>
+    <select id="annBooth"><option value="">Tanpa tujuan</option></select>
+    <div class="row" style="margin-top:10px"><button class="primary" id="annSend">Kirim ke semua Visitor</button></div>
+    <h4>Sedang tayang</h4>
+    <div class="annNow" id="annNow">Belum ada pengarahan.</div>
+    <div class="row" style="margin-top:8px"><button class="secondary" id="annClear">Hapus pengarahan</button></div>
+  </section>
+  <section data-panel="role" hidden>
+    <p class="msg">Atur role yang bisa dipakai pengunjung. Media, KOL, dan Driver masuk dengan kode akses yang kamu bagikan.</p>
+    <div id="roleList"></div>
+  </section>
+</div>
+
+<div id="mapView" hidden>
+  <div id="mapFrame">
+    <canvas id="mapCanvas" aria-label="Peta keseluruhan Main Lobby"></canvas>
+    <button id="mapClose" class="chunk" aria-label="Tutup peta">✕</button>
+    <div id="mapCaption">Posisi dari GPS / simulasi · tanpa highlight booth</div>
+  </div>
+</div>
+
+<div id="startOverlay" class="overlay">
+  <div class="sheet">
+    <p class="kicker">IMBEX 2026 · Uji coba tahap 1</p>
+    <p class="logo">Tuju<span>way</span></p>
+    <label class="field">Masuk sebagai</label>
+    <div class="roles" id="roleCards"></div>
+    <div id="codeBox" hidden>
+      <div class="codeRow"><input id="codeInput" placeholder="Kode akses, mis. MED-7KQ2" autocomplete="off" spellcheck="false" aria-label="Kode akses role"><button class="secondary" id="codeBtn">Pakai</button></div>
+      <p class="msg" id="codeMsg">Minta kode akses ke Organizer.</p>
+    </div>
+    <div id="visitorFields">
+      <p id="roleIntro">Mulai dari <b>Entrance Gate</b> Main Lobby, JCC Senayan. Booth di sekitarmu menyala saat kamu mendekat, termasuk 2 booth atau lebih sekaligus. Area yang belum dilewati tetap gelap.</p>
+      <label class="field">Pilih warna karakter</label>
+      <div class="row" id="swatches"></div>
+      <label class="field">Topi rajut</label>
+      <div class="row" id="hats"></div>
+      <div class="row" style="margin-top:16px">
+        <button class="primary" id="startSim">Mulai simulasi</button>
+        <button class="secondary" id="startGps">Pakai GPS</button>
+      </div>
+      <p class="note">Simulasi: joystick, tombol panah/WASD, atau tap lantai. GPS: dipakai saat berada di JCC, lalu kalibrasi 2 titik di menu Atur.</p>
+    </div>
+    <div id="orgFields" hidden>
+      <p>Dashboard Organizer untuk mengatur posisi booth, mengirim pengarahan, dan mengatur role Visitor, Media, KOL, dan Driver. Perubahan yang dipublikasikan langsung sampai ke semua Visitor.</p>
+      <div class="row" style="margin-top:12px"><button class="primary" id="startOrg">Buka Dashboard</button></div>
+    </div>
+    <div id="driverFields" hidden>
+      <p>Kode Driver diterima. Dashboard Driver untuk mengirim lokasi shuttle dibuat di tahap berikutnya, bersama fitur Shuttle tracker.</p>
+      <div class="row" style="margin-top:12px"><button class="primary" disabled>Segera hadir</button></div>
+    </div>
+    <p class="note" id="syncNote"></p>
+  </div>
+</div>
+
+<div id="settingsOverlay" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="setTitle">
+    <button class="close" data-close="settingsOverlay" aria-label="Tutup">✕</button>
+    <h3 id="setTitle">Pengaturan</h3>
+    <label class="field">Sumber posisi</label>
+    <div class="row"><button class="pill" id="modeSim">Simulasi</button><button class="pill" id="modeGps">GPS</button></div>
+    <label class="field" for="radius">Radius highlight booth: <b id="radiusVal">4 m</b></label>
+    <input type="range" id="radius" min="1.5" max="10" step="0.5" value="4">
+    <p class="note">Jarak diukur dari posisimu ke tepi terdekat booth. Semua booth dalam radius menyala bersamaan.</p>
+    <div class="calib" id="calibBox">
+      <b>Kalibrasi GPS (2 titik)</b>
+      <ol>
+        <li>Berdiri tepat di tengah <b>Entrance Gate</b>, tunggu akurasi stabil, tekan <i>Set titik 1</i>.</li>
+        <li>Jalan lurus ±9 m ke sisi depan booth <b>M-A12 / M-A16</b> (tepat di tengah keduanya), tekan <i>Set titik 2</i>.</li>
+      </ol>
+      <div class="row"><button class="pill" id="cal1">Set titik 1</button><button class="pill" id="cal2">Set titik 2</button><button class="pill" id="calReset">Reset</button></div>
+      <p class="note" id="calInfo">Belum dikalibrasi.</p>
+      <label class="field" for="rot">Putar arah peta (bila belum ada titik 2): <b id="rotVal">0°</b></label>
+      <input type="range" id="rot" min="-180" max="180" step="1" value="0">
+    </div>
+    <div class="row" style="margin-top:14px"><button class="secondary" id="switchRole">Ganti role</button></div>
+    <p class="note" id="syncInfo"></p>
+    <div class="row" style="margin-top:14px"><button class="secondary" id="resetProgress">Reset progres jelajah</button><button class="secondary" id="testHall">Tes: semua booth sudah dikunjungi</button></div>
+    <p class="note">Data booth: Floorplan IMBEX 2026 (data 9 Nov 2026) dan Brand Listing, Visitor Guide update 17 Nov 2026. Skala denah masih perkiraan.</p>
+  </div>
+</div>
+
+<div id="notifOverlay" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="notifTitle">
+    <button class="close" data-close="notifOverlay" aria-label="Tutup">✕</button>
+    <h3 id="notifTitle">Notifikasi Stage</h3>
+    <div class="clock"><b id="clockText">Sab, 28 Nov · 13:52</b><span id="clockMode">waktu demo</span></div>
+    <div class="row" id="dayPills"></div>
+    <label class="field" for="clockRange">Geser jam demo</label>
+    <input type="range" id="clockRange" min="600" max="1260" step="1" value="832">
+    <div class="row"><button class="pill" data-speed="1">Normal</button><button class="pill" data-speed="30">Cepat ×30</button></div>
+    <label class="field">Ingatkan saya untuk stage</label>
+    <div class="row" id="stageSubs"></div>
+    <div id="notifList"></div>
+    <p class="note" style="margin-top:14px">Jadwal dari Stage Schedule, Visitor Guide IMBEX 2026 (update 17 Nov 2026). Pengingat muncul 10 menit sebelum dan saat acara mulai. Event 27–29 Nov 2026 sudah lewat, jadi jam memakai waktu demo.</p>
+  </div>
+</div>
+
+<div id="infoOverlay" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="infoTitle">
+    <button class="close" data-close="infoOverlay" aria-label="Tutup">✕</button>
+    <p class="kicker" id="infoKicker">Main Lobby</p>
+    <h3 id="infoTitle" style="font-size:22px;color:var(--ink);letter-spacing:.04em">M-A01</h3>
+    <ul class="brandlist" id="infoBrands"></ul>
+    <p id="infoState"></p>
+    <div class="row"><button class="primary" id="infoStamp">Scan QR booth ini</button></div>
+    <p class="note">Di prototipe ini Scan QR memberi stempel langsung, tanpa kamera.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+/* ---------- Data: Main Lobby, Floorplan IMBEX 2026 (px on 300dpi crop) ---------- */
+const S = 0.055, OX = 755, OY = 1250;          // 1 px ≈ 5.5 cm (estimated), origin = Entrance Gate
+const X = px => (px - OX) * S, Z = py => (py - OY) * S;
+const rect = (x0, y0, x1, y1) => ({ cx: X((x0 + x1) / 2), cz: Z((y0 + y1) / 2), w: (x1 - x0) * S, d: (y1 - y0) * S });
+const B = (code, x0, y0, x1, y1, brands, rot = 0) => Object.assign(rect(x0, y0, x1, y1), { code, brands, rot, kind: 'booth' });
+
+const BOOTHS = [
+  B('M-A01',525,1162,690,1228,['Mooimom']),
+  B('M-A02',816,1162,998,1228,['Joie']),
+  B('M-A03',525,990,592,1093,['Nuna Indonesia']),
+  B('M-A04',932,968,998,1043,['Babybee','Buzybee','Precious Bee']),
+  B('M-A05',441,872,592,940,['Cottonseeds','Mizo']),
+  B('M-A06',932,872,1082,940,['Aquascale','Bruder','Canal Toys','Doona','Freckles','Jellypop','Jujube','Melii Baby','Okiedog','Quokka','Scrunchems','Squarepals','Zoku']),
+  B('M-A07',665,617,848,684,['Bank Negara Indonesia']),
+  B('M-A08',1082,872,1182,940,['Beyondvit','Gently Baby','Gently Care']),
+  B('M-A09',998,726,1297,786,['Buds Organic','K.Mom','Kikuko','Swisse']),
+  B('M-A10',1182,872,1364,940,['Babyelle']),
+  B('M-A11',1297,684,1432,786,['Genki Moko-Moko','Promina']),
+  B('M-A12',683,907,766,1060,['Anex']),
+  B('M-A16',766,907,849,1060,['Halomam']),
+  B('M-A18',683,752,766,907,['Carrol Baby']),
+  B('M-A22',766,752,849,907,['Baby Happy Diapers']),
+  B('M-A24',848,617,998,684,['Airluv','Egg','Hybrid','Kikka Boo','Oyster','Poled']),
+  B('M-J01',60,658,160,828,['Easywalker','Minimeis','Ternx']),
+  B('M-J02',243,727,409,778,['Fluffy','Fluffy Denim','Mon Loulou']),
+  B('M-J03',525,617,665,684,['Baa Baa Sheepz','Citron','Hegen','Mini Monkey','Oball']),
+  B('M-J04',93,872,243,979,['Cussons Baby']),
+  B('M-J05',342,872,441,940,['Greenmom']),
+  B('M-J06',243,872,342,940,['Kuma Kuma']),
+  B('M-D01',1365,198,1432,300,['Bubble','Ergobaby','Theraline']),
+  B('M-D02',1365,300,1432,470,["Baby Joy","Mom's Baby",'Snobby Baby','Vee & Mee']),
+  B('M-D03',1265,540,1432,640,['Kodomo Baby','Mama Lime Green']),
+  B('M-D04',1082,540,1265,607,['Sohoney Jr']),
+  B('M-D06',1240,215,1291,300,['Anugerah Baby Shop','Dialogue Baby']),
+  B('M-D07',1240,300,1291,470,['Bumboo','Purebee']),
+  B('M-D08',1190,215,1240,470,['Ecobaby','Omiland']),
+  B('M-D09',1015,470,1082,540,['Supermom']),
+  B('M-D10',1015,350,1082,470,['Karindo']),
+  B('M-G01',100,108,220,162,['Bumbu Bunda'],0.42),
+  B('M-G02',60,190,126,360,['Pigeon']),
+  B('M-G03',409,352,476,540,['Fierka','Hikarusa']),
+  B('M-G04',226,540,409,607,['Zwitsal']),
+  B('M-G05',60,488,160,658,['Momcozy']),
+  B('M-G06',227,300,327,470,['Momami','Philips Avent','Yamatoya & Phanpy'])
+];
+const GROUP_COLOR = { A: 0xff9cc4, J: 0x72d9cb, D: 0xffd27a, G: 0xb8a4ff };
+
+const STRUCTS = [
+  Object.assign(rect(497,245,990,598), { kind:'core', h:3.4, color:0xf3eefc, label:'MAIN LOBBY · IMBEX LIVE STUDIO' }),
+  Object.assign(rect(240,620,508,718), { kind:'planter', h:1.0, color:0xfff2f8 }),
+  Object.assign(rect(1005,617,1235,715), { kind:'planter', h:1.0, color:0xfff2f8 }),
+  Object.assign(rect(255,955,508,1250), { kind:'facility', h:2.8, color:0x8fb3ff, label:'TOILET · MUSHOLA · EXIT', toilet:true }),
+  Object.assign(rect(1020,955,1265,1180), { kind:'facility', h:2.8, color:0x8fb3ff, label:'TOILET · MUSHOLA · EXIT', toilet:true }),
+  Object.assign(rect(1275,1065,1370,1165), { kind:'facility', h:1.1, color:0xff7fb0, label:'JASTIP DROP OFF' })
+];
+// Floor outline (px), walls on every edge except the gate and the open north side toward Plenary Hall
+const FLOOR_PX = [[45,40],[1440,40],[1440,800],[1440,950],[1385,950],[1385,1180],[1265,1180],[1265,955],[1020,955],[1020,1250],[814,1250],[692,1250],[508,1250],[508,955],[255,955],[255,1385],[45,1385]];
+const FLOOR = FLOOR_PX.map(([x, y]) => [X(x), Z(y)]);
+const OPEN_EDGES = new Set([0, 2, 10]); // north edge (Plenary), east doorway (Assembly Hall), Entrance Gate
+const EXIT_ASSEMBLY = { x: X(1428), z: Z(872), label: 'Assembly Hall' }; // doorway marked by the red ⇄ arrows on the floorplan
+const FNB = rect(45,985,255,1385);
+const START = { x: X(753), z: Z(1238) };
+const CAL_B = { x: X(766), z: Z(1072) }; // front of M-A12/M-A16
+
+/* ---------- State ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('tujuway.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('tujuway.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const COLORS = ['#ff6fa8','#4fdcbc','#ffd166','#8e7dff','#ff9f43','#5ab8ff','#b6e36b','#f4f1ff'];
+const state = {
+  mode: 'sim', radius: store.get('radius', 4), color: store.get('color', COLORS[0]), hat: store.get('hat', 'beruang'),
+  pos: { x: START.x, z: START.z }, target: null, heading: 0, moving: false,
+  near: [], seen: new Set(), stamps: new Set(), maxSimul: 0, foundToilet: false,
+  gps: { fix: null, acc: null, smooth: null, watch: null },
+  cal: store.get('cal', { a: null, b: null, rot: 0 }),
+  started: false
+};
+
+/* ---------- Three.js scene ---------- */
+const canvas = document.getElementById('world');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setClearColor(0x221c3d);
+const scene = new THREE.Scene();
+scene.fog = null;
+let viewH = 24;
+const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
+const CAM_OFF = new THREE.Vector3(0, 22, 19);
+const camTarget = new THREE.Vector3(START.x, 0, START.z);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a5aa8, 0.62));
+const sun = new THREE.DirectionalLight(0xffffff, 0.42);
+sun.position.set(-12, 30, 20);
+scene.add(sun);
+
+const FONT = '"Fredoka", ui-rounded, "Segoe UI", system-ui, sans-serif';
+
+function floorTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d8cbee'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#cfc0e8'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64);
+  g.strokeStyle = 'rgba(90,70,150,.35)'; g.lineWidth = 2; g.strokeRect(1, 1, 126, 126);
+  g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(128, 64); g.strokeStyle = 'rgba(90,70,150,.18)'; g.stroke();
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); t.anisotropy = 4;
+  return t;
+}
+// Floor (shape in XZ; ShapeGeometry is XY, so rotate)
+const shape = new THREE.Shape(FLOOR.map(([x, z]) => new THREE.Vector2(x, -z)));
+const floorGeo = new THREE.ShapeGeometry(shape);
+const floor = new THREE.Mesh(floorGeo, new THREE.MeshLambertMaterial({ map: floorTexture() }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+// UVs in meters for tiling
+{ const pos = floorGeo.attributes.position, uv = floorGeo.attributes.uv; for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i)); uv.needsUpdate = true; }
+// F&B zone tint
+{ const m = new THREE.Mesh(new THREE.PlaneGeometry(FNB.w, FNB.d), new THREE.MeshLambertMaterial({ color: 0x9fd8ff, transparent: true, opacity: .55 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(FNB.cx, 0.01, FNB.cz); scene.add(m); }
+// Ground beyond the floor
+{ const m = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0x1b1633 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = -0.05; scene.add(m); }
+
+// Walls
+const wallTop = new THREE.MeshLambertMaterial({ color: 0x3b3166 });
+const wallFace = new THREE.MeshLambertMaterial({ color: 0x6b5ca8 });
+const WALL_H = 2.6, WALL_T = 0.35;
+FLOOR.forEach((p, i) => {
+  if (OPEN_EDGES.has(i)) return;
+  const q = FLOOR[(i + 1) % FLOOR.length];
+  const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+  const geo = new THREE.BoxGeometry(len + WALL_T, WALL_H, WALL_T);
+  const m = new THREE.Mesh(geo, [wallFace, wallFace, wallTop, wallFace, wallFace, wallFace]);
+  m.position.set((p[0] + q[0]) / 2, WALL_H / 2, (p[1] + q[1]) / 2);
+  m.rotation.y = -Math.atan2(dz, dx);
+  scene.add(m);
+});
+
+/* ---------- Labels ---------- */
+function textSprite(lines, opts = {}) {
+  const size = opts.size || 44, pad = 18, bg = opts.bg || 'rgba(32,25,62,.88)', fg = opts.fg || '#fff', border = opts.border || '#efeaff';
+  const c = document.createElement('canvas'); const g = c.getContext('2d');
+  g.font = `700 ${size}px ${FONT}`;
+  const sub = opts.sub ? `500 ${Math.round(size * .62)}px ${FONT}` : null;
+  let w = g.measureText(lines).width;
+  if (sub) { g.font = sub; w = Math.max(w, g.measureText(opts.sub).width); }
+  c.width = Math.ceil(w + pad * 2); c.height = Math.ceil(size * (sub ? 1.95 : 1.35) + pad);
+  g.fillStyle = bg; g.strokeStyle = border; g.lineWidth = 5;
+  roundRect(g, 3, 3, c.width - 6, c.height - 6, 16); g.fill(); g.stroke();
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 ${size}px ${FONT}`;
+  g.fillText(lines, c.width / 2, sub ? c.height * .36 : c.height / 2 + 2);
+  if (sub) { g.font = sub; g.fillStyle = opts.subColor || '#c3b9ec'; g.fillText(opts.sub, c.width / 2, c.height * .72); }
+  const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  const k = (opts.scale || 1) * 0.022;
+  sp.scale.set(c.width * k, c.height * k, 1);
+  sp.userData.base = sp.scale.clone();
+  sp.renderOrder = 10;
+  return sp;
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+function frontTexture(code, brand, w, colorHex) {
+  const W = Math.max(160, Math.min(1024, Math.round(w * 110))), H = 260;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#' + colorHex.toString(16).padStart(6, '0'); g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 0, W, 16);
+  g.fillStyle = 'rgba(40,20,70,.18)'; g.fillRect(0, H - 22, W, 22);
+  // Brand is the headline, booth code sits underneath
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  let fs = Math.min(84, W * 0.17); g.font = `700 ${fs}px ${FONT}`;
+  while (g.measureText(brand).width > W - 24 && fs > 22) { fs -= 2; g.font = `700 ${fs}px ${FONT}`; }
+  let txt = brand; while (g.measureText(txt).width > W - 20 && txt.length > 4) txt = txt.slice(0, -2);
+  if (txt !== brand) txt = txt.trim() + '…';
+  g.fillStyle = '#2a1d4f'; g.fillText(txt, W / 2, H * 0.42);
+  g.font = `600 ${Math.min(44, W * 0.1)}px ${FONT}`; g.fillStyle = '#4b3a7a'; g.fillText(code, W / 2, H * 0.74);
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; return t;
+}
+
+/* ---------- Booths ---------- */
+const brandLine = (b, n = 2) => b.brands.slice(0, n).join(' · ') + (b.brands.length > n ? ` +${b.brands.length - n}` : '');
+function boothLabel(b, mark) { // brand on top, booth code as the sub line
+  return textSprite(brandLine(b), { sub: (mark ? mark + ' ' : '') + b.code, size: 38, border: mark === '★' ? '#ffd166' : '#ff5fa8', subColor: '#ffd166' });
+}
+const DIM = 0.3, BOOTH_H = 2.3;
+BOOTHS.forEach(b => {
+  const base = new THREE.Color(GROUP_COLOR[b.code[2]] || 0xffffff);
+  b.base = base;
+  const side = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.82) });
+  const top = new THREE.MeshLambertMaterial({ color: base.clone().lerp(new THREE.Color(0xffffff), 0.12) });
+  b.frontBrand = b.brands[0] + (b.brands.length > 1 ? ` +${b.brands.length - 1}` : '');
+  const front = new THREE.MeshLambertMaterial({ map: frontTexture(b.code, b.frontBrand, b.w, GROUP_COLOR[b.code[2]]) });
+  const mats = [side, side, top, side, front, side];
+  const group = new THREE.Group(); group.position.set(b.cx, 0, b.cz); group.rotation.y = b.rot;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, BOOTH_H, b.d), mats); mesh.position.y = BOOTH_H / 2; mesh.userData.b = b;
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(b.w + 1.1, b.d + 1.1), new THREE.MeshBasicMaterial({ color: 0xff5fa8, transparent: true, opacity: 0, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05;
+  const label = boothLabel(b, '');
+  label.position.y = BOOTH_H + 1.4; label.visible = false;
+  group.add(ring, mesh, label); scene.add(group);
+  Object.assign(b, { group, mesh, ring, label, mats, side, top, front, phase: Math.random() * 6, lit: 0 });
+  setBoothDim(b, true);
+});
+function setBoothDim(b, dim) {
+  const k = dim ? DIM : 1;
+  b.side.color.copy(b.base).multiplyScalar(0.82 * k);
+  b.top.color.copy(b.base).lerp(new THREE.Color(0xffffff), 0.12).multiplyScalar(k);
+  b.front.color.setScalar(dim ? 0.34 : 1);
+}
+
+/* ---------- Structures & facilities ---------- */
+STRUCTS.forEach(s => {
+  const c = new THREE.Color(s.color);
+  const top = new THREE.MeshLambertMaterial({ color: c.clone().lerp(new THREE.Color(0xffffff), .3) });
+  const side = new THREE.MeshLambertMaterial({ color: c.clone().multiplyScalar(.85) });
+  let front = side;
+  if (s.kind === 'core') front = new THREE.MeshLambertMaterial({ map: (() => {
+    const W = 1024, H = 200, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    g.fillStyle = '#efe7fb'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff5fa8'; g.fillRect(0, 0, W * .2, H);
+    g.fillStyle = '#fff'; g.font = `700 34px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('IMBEX LIVE', W * .1, H * .4); g.fillText('STUDIO', W * .1, H * .64);
+    g.fillStyle = '#4a2a7a'; g.font = `700 110px ${FONT}`; g.fillText('MAIN LOBBY', W * .6, H * .52);
+    const t = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter; return t; })() });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.h, s.d), [side, side, top, side, front, side]);
+  m.position.set(s.cx, s.h / 2, s.cz); scene.add(m);
+  if (s.kind === 'planter') {
+    for (let i = 0; i < 5; i++) { const bush = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), new THREE.MeshLambertMaterial({ color: 0x7ed6a5 }));
+      bush.position.set(s.cx - s.w / 2 + (i + .5) * s.w / 5, s.h + .3, s.cz); scene.add(bush); }
+  }
+  if (s.kind === 'facility') { const sp = textSprite(s.label, { size: 36, bg: 'rgba(60,110,230,.92)', border: '#ffffff', scale: .95 }); sp.position.set(s.cx, s.h + 1.2, s.cz); scene.add(sp); }
+});
+{ const sp = textSprite('F&B AREA', { size: 36, bg: 'rgba(40,150,210,.92)', border: '#fff', scale: .95 }); sp.position.set(FNB.cx, 1.6, FNB.cz); scene.add(sp); }
+{ const sp = textSprite('↑ KE PLENARY HALL', { size: 34, scale: .95 }); sp.position.set(X(800), 1.6, Z(80)); scene.add(sp); }
+// Entrance gate arrow + label
+{ const sh = new THREE.Shape(); sh.moveTo(-1.2, 0); sh.lineTo(1.2, 0); sh.lineTo(1.2, -2.2); sh.lineTo(2.6, -2.2); sh.lineTo(0, -4.6); sh.lineTo(-2.6, -2.2); sh.lineTo(-1.2, -2.2); sh.closePath();
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xe0435f }));
+  m.rotation.x = -Math.PI / 2; m.position.set(X(753), 0.03, Z(1250) + 2.6); scene.add(m);
+  const sp = textSprite('ENTRANCE GATE', { size: 40, bg: 'rgba(224,67,95,.95)', border: '#fff' }); sp.position.set(X(753), 1.2, Z(1250) + 3.4); scene.add(sp); }
+
+/* ---------- Fog of war (unexplored floor stays dark) ---------- */
+const xs = FLOOR.map(p => p[0]), zs = FLOOR.map(p => p[1]);
+const FOG = { x0: Math.min(...xs) - 1, z0: Math.min(...zs) - 1, x1: Math.max(...xs) + 1, z1: Math.max(...zs) + 1, cell: 0.5 };
+FOG.nx = Math.ceil((FOG.x1 - FOG.x0) / FOG.cell); FOG.nz = Math.ceil((FOG.z1 - FOG.z0) / FOG.cell);
+const fogData = new Uint8Array(FOG.nx * FOG.nz * 4);
+for (let i = 0; i < FOG.nx * FOG.nz; i++) { fogData[i * 4] = 20; fogData[i * 4 + 1] = 14; fogData[i * 4 + 2] = 40; fogData[i * 4 + 3] = 175; }
+const fogTex = new THREE.DataTexture(fogData, FOG.nx, FOG.nz, THREE.RGBAFormat);
+fogTex.magFilter = THREE.LinearFilter; fogTex.minFilter = THREE.LinearFilter; fogTex.needsUpdate = true;
+const fogMesh = new THREE.Mesh(new THREE.PlaneGeometry(FOG.x1 - FOG.x0, FOG.z1 - FOG.z0), new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false }));
+fogMesh.rotation.x = -Math.PI / 2; fogMesh.position.set((FOG.x0 + FOG.x1) / 2, 0.04, (FOG.z0 + FOG.z1) / 2);
+// PlaneGeometry rotated: texture v runs +z→-z; flip so row 0 = z0
+fogTex.flipY = false; fogMesh.scale.z = 1; { const uv = fogMesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); uv.needsUpdate = true; }
+scene.add(fogMesh);
+function revealAround(x, z, r) {
+  const c0 = Math.floor((x - r - FOG.x0) / FOG.cell), c1 = Math.ceil((x + r - FOG.x0) / FOG.cell);
+  const r0 = Math.floor((z - r - FOG.z0) / FOG.cell), r1 = Math.ceil((z + r - FOG.z0) / FOG.cell);
+  let changed = false;
+  for (let j = Math.max(0, r0); j <= Math.min(FOG.nz - 1, r1); j++) for (let i = Math.max(0, c0); i <= Math.min(FOG.nx - 1, c1); i++) {
+    const cx = FOG.x0 + (i + .5) * FOG.cell, cz = FOG.z0 + (j + .5) * FOG.cell;
+    const d = Math.hypot(cx - x, cz - z); if (d > r) continue;
+    const a = Math.round(175 * Math.max(0, (d - (r - 1.5)) / 1.5)); const k = (j * FOG.nx + i) * 4 + 3;
+    if (a < fogData[k]) { fogData[k] = a; changed = true; }
+  }
+  if (changed) fogTex.needsUpdate = true;
+}
+function resetFog() { for (let i = 0; i < FOG.nx * FOG.nz; i++) fogData[i * 4 + 3] = 175; fogTex.needsUpdate = true; }
+
+/* ---------- Character (original mascot: chibi baby in a knit hat) ---------- */
+const hero = new THREE.Group(); scene.add(hero);
+const heroBodyMat = new THREE.MeshLambertMaterial({ color: state.color });
+const hatMat = new THREE.MeshLambertMaterial({ color: 0xfff1f6 });
+const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 24, 18), heroBodyMat); body.scale.set(1, 1.08, 0.95); body.position.y = 0.82;
+const face = new THREE.Mesh(new THREE.SphereGeometry(0.47, 20, 14), new THREE.MeshLambertMaterial({ color: 0xffe0c7 })); face.scale.set(1, .82, .5); face.position.set(0, 0.98, 0.36);
+const hat = new THREE.Mesh(new THREE.SphereGeometry(0.66, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), hatMat); hat.position.y = 1.12; hat.scale.set(1, .9, 1);
+const brim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.09, 8, 24), hatMat); brim.rotation.x = Math.PI / 2; brim.position.y = 1.13;
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0x241a3a });
+const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), eyeMat), eyeR = eyeL.clone();
+eyeL.position.set(-0.16, 1.0, 0.58); eyeR.position.set(0.16, 1.0, 0.58);
+const cheekMat = new THREE.MeshBasicMaterial({ color: 0xff9bb8 });
+const chL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), cheekMat), chR = chL.clone(); chL.position.set(-0.3, 0.9, 0.53); chR.position.set(0.3, 0.9, 0.53);
+const footMat = new THREE.MeshLambertMaterial({ color: 0x3b3166 });
+const footL = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), footMat), footR = footL.clone(); footL.scale.y = footR.scale.y = .6;
+footL.position.set(-0.24, 0.12, 0.05); footR.position.set(0.24, 0.12, 0.05);
+const ears = new THREE.Group();
+hero.add(body, face, hat, brim, eyeL, eyeR, chL, chR, footL, footR, ears);
+const heroShadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .25, depthWrite: false }));
+heroShadow.rotation.x = -Math.PI / 2; heroShadow.position.y = 0.06; scene.add(heroShadow);
+const accRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 48), new THREE.MeshBasicMaterial({ color: 0x4fdcbc, transparent: true, opacity: .8, depthWrite: false }));
+accRing.rotation.x = -Math.PI / 2; accRing.position.y = 0.07; scene.add(accRing);
+const accFill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: 0x4fdcbc, transparent: true, opacity: .12, depthWrite: false }));
+accFill.rotation.x = -Math.PI / 2; accFill.position.y = 0.065; scene.add(accFill);
+let heroLabel = textSprite('Kamu', { size: 40, border: '#4fdcbc' }); scene.add(heroLabel);
+function setHeroLabel(text) { scene.remove(heroLabel); heroLabel.material.map.dispose(); heroLabel.material.dispose(); heroLabel = textSprite(text, { size: 40, border: '#4fdcbc' }); scene.add(heroLabel); }
+hero.scale.setScalar(1.35);
+function buildEars() {
+  ears.clear();
+  const m = hatMat;
+  if (state.hat === 'kelinci') {
+    [-1, 1].forEach(s => { const e = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.SphereGeometry(0.14, 10, 8) : new THREE.SphereGeometry(0.14, 10, 8), m); e.scale.set(1, 3.2, .8); e.position.set(0.22 * s, 1.9, 0); e.rotation.z = -0.2 * s; ears.add(e); });
+  } else if (state.hat === 'bebek') {
+    const bill = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), new THREE.MeshLambertMaterial({ color: 0xffb347 })); bill.scale.set(1.6, .5, 1.3); bill.position.set(0, 1.3, 0.62); ears.add(bill);
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), m); tuft.position.set(0, 1.82, 0); ears.add(tuft);
+  } else {
+    [-1, 1].forEach(s => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), m); e.scale.z = .7; e.position.set(0.42 * s, 1.62, 0); ears.add(e); });
+  }
+}
+buildEars();
+
+/* ---------- Geometry helpers ---------- */
+function toLocal(b, x, z) { const dx = x - b.cx, dz = z - b.cz, c = Math.cos(b.rot), s = Math.sin(b.rot); return [c * dx - s * dz, s * dx + c * dz]; }
+function edgeDist(b, x, z) { const [lx, lz] = toLocal(b, x, z); const ex = Math.max(Math.abs(lx) - b.w / 2, 0), ez = Math.max(Math.abs(lz) - b.d / 2, 0); return Math.hypot(ex, ez); }
+function inPoly(x, z) { let ins = false; for (let i = 0, j = FLOOR.length - 1; i < FLOOR.length; j = i++) { const [xi, zi] = FLOOR[i], [xj, zj] = FLOOR[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; } return ins; }
+const SOLIDS = [...BOOTHS, ...STRUCTS];
+function free(x, z) {
+  if (!inPoly(x, z)) return false;
+  for (const s of SOLIDS) if (edgeDist(s.rot === undefined ? Object.assign(s, { rot: 0 }) : s, x, z) < 0.35) return false;
+  // keep away from walls a little
+  return true;
+}
+
+/* ---------- Camera / resize ---------- */
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false);
+  const a = w / h; const vh = a < 1 ? Math.max(viewH, 19 / a) : viewH; // portrait: keep ~19 m visible across
+  camera.left = -vh * a / 2; camera.right = vh * a / 2; camera.top = vh / 2; camera.bottom = -vh / 2; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+canvas.addEventListener('wheel', e => { e.preventDefault(); viewH = Math.min(46, Math.max(10, viewH * (e.deltaY > 0 ? 1.1 : 0.9))); resize(); }, { passive: false });
+
+/* ---------- Input: joystick, keys, tap-to-walk, pinch ---------- */
+const keys = new Set();
+window.addEventListener('keydown', e => { if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; if (/^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); state.target = null; } });
+window.addEventListener('keyup', e => keys.delete(e.code));
+const joy = document.getElementById('joy'), knob = joy.querySelector('.knob'); let joyVec = null, joyId = null;
+joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); moveJoy(e); state.target = null; });
+joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) moveJoy(e); });
+const endJoy = e => { if (e.pointerId !== joyId) return; joyId = null; joyVec = null; knob.style.transform = ''; };
+joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
+function moveJoy(e) { const r = joy.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const m = r.width / 2 - 14, l = Math.hypot(dx, dy); if (l > m) { dx *= m / l; dy *= m / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; joyVec = l < 6 ? null : { x: dx / m, z: dy / m }; }
+const pointers = new Map(); let pinch0 = null, tapStart = null;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+canvas.addEventListener('pointerdown', e => { if (document.activeElement && document.activeElement.id === 'searchInput') closeSearch(); pointers.set(e.pointerId, e); if (role === 'organizer') { canvas.setPointerCapture(e.pointerId); orgPointerDown(e); } if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), v: viewH }; tapStart = null; } else tapStart = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointermove', e => { if (!pointers.has(e.pointerId)) return; pointers.set(e.pointerId, e); if (role === 'organizer') orgPointerMove(e); if (pointers.size === 2 && pinch0) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); viewH = Math.min(46, Math.max(10, pinch0.v * pinch0.d / d)); resize(); } });
+const upPtr = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; if (role === 'organizer') { orgPointerUp(); tapStart = null; return; }
+  if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 10 && performance.now() - tapStart.t < 400 && state.mode === 'sim' && state.started && !focus) {
+    ndc.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+    if (ray.ray.intersectPlane(ground, hit)) state.target = { x: hit.x, z: hit.z };
+  } tapStart = null; };
+canvas.addEventListener('pointerup', upPtr); canvas.addEventListener('pointercancel', upPtr);
+
+/* ---------- GPS ---------- */
+const M_LAT = 110540, M_LNG = lat => 111320 * Math.cos(lat * Math.PI / 180);
+function enu(fix, ref) { return { x: (fix.lng - ref.lng) * M_LNG(ref.lat), z: -(fix.lat - ref.lat) * M_LAT }; }
+function gpsToLocal(fix) {
+  const c = state.cal; if (!c.a) return null;
+  const v = enu(fix, c.a); let rot = (c.rot || 0) * Math.PI / 180, k = 1;
+  if (c.b) { const vg = enu(c.b, c.a), vm = { x: CAL_B.x - START.x, z: CAL_B.z - START.z };
+    rot = Math.atan2(vm.z, vm.x) - Math.atan2(vg.z, vg.x); k = Math.min(1.6, Math.max(0.6, Math.hypot(vm.x, vm.z) / Math.max(1, Math.hypot(vg.x, vg.z)))); }
+  const cr = Math.cos(rot), sr = Math.sin(rot);
+  return { x: START.x + k * (v.x * cr - v.z * sr), z: START.z + k * (v.x * sr + v.z * cr) };
+}
+function startGps() {
+  if (!('geolocation' in navigator)) { toast('GPS tidak tersedia di browser ini. Kembali ke simulasi.'); setMode('sim'); return; }
+  stopGps();
+  try {
+    state.gps.watch = navigator.geolocation.watchPosition(p => {
+      state.gps.fix = { lat: p.coords.latitude, lng: p.coords.longitude }; state.gps.acc = p.coords.accuracy;
+      const s = state.gps.smooth, f = state.gps.fix, a = Math.min(0.6, Math.max(0.15, 6 / Math.max(6, p.coords.accuracy)));
+      state.gps.smooth = s ? { lat: s.lat + (f.lat - s.lat) * a, lng: s.lng + (f.lng - s.lng) * a } : { ...f };
+      if (!state.cal.a) setStatus();
+    }, err => {
+      toast(err.code === 1 ? 'Izin lokasi ditolak. Halaman ini butuh dibuka dari alamat HTTPS dengan izin lokasi.' : 'GPS belum dapat sinyal. Coba di area terbuka atau pakai simulasi.');
+      if (err.code === 1) setMode('sim');
+    }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  } catch (e) { toast('GPS tidak bisa diakses di pratinjau ini. Pakai simulasi.'); setMode('sim'); }
+}
+function stopGps() { if (state.gps.watch != null) { try { navigator.geolocation.clearWatch(state.gps.watch); } catch (e) {} state.gps.watch = null; } }
+function setMode(m) {
+  state.mode = m; document.getElementById('modeSim').classList.toggle('on', m === 'sim'); document.getElementById('modeGps').classList.toggle('on', m === 'gps');
+  joy.hidden = m !== 'sim'; if (m === 'gps') startGps(); else stopGps(); setStatus();
+}
+
+/* ---------- Missions ---------- */
+const MISSIONS = [
+  { id: 'gate', t: 'Masuk lewat Entrance Gate', ok: () => state.started },
+  { id: 'pass', t: 'Lewati 10 booth', sub: () => `${state.seen.size}/10`, ok: () => state.seen.size >= 10 },
+  { id: 'multi', t: 'Dekati 2 booth sekaligus', ok: () => state.maxSimul >= 2 },
+  { id: 'stamp', t: 'Kumpulkan 3 stempel booth', sub: () => `${state.stamps.size}/3`, ok: () => state.stamps.size >= 3 },
+  { id: 'wc', t: 'Temukan toilet', ok: () => state.foundToilet },
+  { id: 'lobby', t: 'Kunjungi semua booth Main Lobby', sub: () => `${state.seen.size}/${BOOTHS.length}`, ok: () => state.seen.size >= BOOTHS.length }
+];
+const doneM = new Set();
+function renderMissions() {
+  const ul = document.getElementById('missionList'); ul.textContent = '';
+  let n = 0;
+  MISSIONS.forEach(m => { const ok = m.ok(); if (ok) n++; if (ok && !doneM.has(m.id) && state.started) { doneM.add(m.id); if (m.id !== 'gate') toast('Misi selesai: ' + m.t); } else if (ok) doneM.add(m.id);
+    const li = document.createElement('li'); li.className = ok ? 'done' : ''; const box = document.createElement('span'); box.className = 'box'; const t = document.createElement('span'); t.textContent = m.t;
+    if (m.sub && !ok) { const s = document.createElement('small'); s.textContent = m.sub(); t.appendChild(s); } li.append(box, t); ul.appendChild(li); });
+  document.querySelector('#progress .fill').style.width = (n / MISSIONS.length * 100) + '%';
+  document.getElementById('progressText').textContent = `MISI SELESAI ${n}/${MISSIONS.length}`;
+  document.getElementById('progress').setAttribute('aria-valuenow', n);
+}
+
+/* ---------- HUD ---------- */
+let toastT = 0; function toast(msg, ms = 3200) { const el = document.getElementById('toast'); el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, ms); }
+function setStatus() {
+  const el = document.getElementById('status');
+  if (!state.started) { el.textContent = 'Pilih karakter untuk mulai'; return; }
+  if (state.mode === 'sim') el.textContent = `SIMULASI · radius ${fmt(state.radius)} m · ${state.seen.size}/${BOOTHS.length} booth dilewati`;
+  else if (!state.gps.fix) el.textContent = 'GPS · menunggu sinyal…';
+  else if (!state.cal.a) el.textContent = `GPS ±${Math.round(state.gps.acc)} m · belum dikalibrasi (menu Atur)`;
+  else el.textContent = `GPS ±${Math.round(state.gps.acc)} m · kalibrasi ${state.cal.b ? '2/2' : '1/2'} · Main Lobby`;
+}
+const fmt = n => String(Math.round(n * 10) / 10).replace('.', ',');
+let lastNearKey = '';
+function renderCards() {
+  const key = state.near.map(n => n.b.code + Math.round(n.d * 2)).join('|');
+  if (key === lastNearKey) return; lastNearKey = key;
+  const wrap = document.getElementById('cards'); wrap.textContent = '';
+  state.near.forEach(({ b, d }) => {
+    const c = document.createElement('button'); c.className = 'card';
+    const t = document.createElement('b'); const nm = document.createElement('i'); nm.textContent = brandLine(b, 1); t.appendChild(nm);
+    const em = document.createElement('em'); em.textContent = d < 0.4 ? 'di sini' : fmt(d) + ' m'; t.appendChild(em);
+    const s = document.createElement('span'); s.textContent = b.code + (b.brands.length > 1 ? ' · ' + b.brands.slice(1, 3).join(', ') + (b.brands.length > 3 ? ` +${b.brands.length - 3}` : '') : '');
+    c.append(t, s); c.addEventListener('click', () => openInfo(b)); wrap.appendChild(c);
+  });
+  const multi = document.getElementById('multi');
+  if (state.near.length >= 2) { multi.hidden = false; multi.textContent = `${state.near.length} booth di dekatmu`; } else multi.hidden = true;
+  document.getElementById('btnInfo').disabled = !state.near.length; document.getElementById('btnScan').disabled = !state.near.length;
+}
+function openInfo(b) {
+  infoBooth = b;
+  document.getElementById('infoTitle').textContent = brandLine(b, 2);
+  document.getElementById('infoKicker').textContent = 'Main Lobby · Booth ' + b.code;
+  const ul = document.getElementById('infoBrands'); ul.textContent = ''; b.brands.forEach(n => { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); });
+  const d = edgeDist(b, state.pos.x, state.pos.z);
+  document.getElementById('infoState').textContent = `${b.brands.length} brand · ${fmt(d)} m dari posisimu · ${state.stamps.has(b.code) ? 'Stempel sudah didapat ★' : 'Belum ada stempel'}`;
+  document.getElementById('infoStamp').disabled = state.stamps.has(b.code);
+  show('infoOverlay');
+}
+let infoBooth = null;
+function setLabel(b, mark) { const old = b.label, n = boothLabel(b, mark); n.position.copy(old.position); n.visible = old.visible; b.group.remove(old); b.group.add(n); b.label = n; }
+function stamp(b) { if (!b || state.stamps.has(b.code)) return; state.stamps.add(b.code); setLabel(b, '★'); toast(`Stempel ${b.brands[0]} (${b.code}) didapat!`); renderMissions(); }
+function show(id) { document.getElementById(id).hidden = false; }
+function hide(id) { document.getElementById(id).hidden = true; }
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => hide(b.dataset.close)));
+document.querySelectorAll('.overlay').forEach(o => o.addEventListener('pointerdown', e => { if (e.target === o && o.id !== 'startOverlay') o.hidden = true; }));
+document.getElementById('btnInfo').addEventListener('click', () => state.near[0] && openInfo(state.near[0].b));
+document.getElementById('btnScan').addEventListener('click', () => { const n = state.near.find(n => !state.stamps.has(n.b.code)); if (n) stamp(n.b); else toast('Semua booth di dekatmu sudah distempel'); });
+document.getElementById('infoStamp').addEventListener('click', () => { stamp(infoBooth); openInfo(infoBooth); });
+const tab = document.getElementById('missionTab');
+tab.addEventListener('click', () => { const m = document.getElementById('missions'); m.hidden = !m.hidden; tab.setAttribute('aria-expanded', String(!m.hidden)); });
+document.getElementById('btnSettings').addEventListener('click', () => { refreshCalInfo(); show('settingsOverlay'); });
+document.getElementById('btnMap').addEventListener('click', () => { document.getElementById('mapView').hidden = false; drawMap(); });
+document.getElementById('mapClose').addEventListener('click', () => document.getElementById('mapView').hidden = true);
+document.getElementById('modeSim').addEventListener('click', () => setMode('sim'));
+document.getElementById('modeGps').addEventListener('click', () => setMode('gps'));
+const rIn = document.getElementById('radius');
+rIn.value = state.radius; document.getElementById('radiusVal').textContent = fmt(state.radius) + ' m';
+rIn.addEventListener('input', () => { state.radius = +rIn.value; store.set('radius', state.radius); document.getElementById('radiusVal').textContent = fmt(state.radius) + ' m'; setStatus(); });
+const rotIn = document.getElementById('rot'); rotIn.value = state.cal.rot || 0; document.getElementById('rotVal').textContent = (state.cal.rot || 0) + '°';
+rotIn.addEventListener('input', () => { state.cal.rot = +rotIn.value; store.set('cal', state.cal); document.getElementById('rotVal').textContent = rotIn.value + '°'; });
+function refreshCalInfo() {
+  const c = state.cal, el = document.getElementById('calInfo');
+  if (!c.a) el.textContent = state.gps.fix ? `Sinyal GPS ±${Math.round(state.gps.acc)} m. Siap kalibrasi titik 1.` : 'Belum dikalibrasi. Aktifkan mode GPS dulu.';
+  else if (!c.b) el.textContent = 'Titik 1 tersimpan. Arah peta memakai slider di bawah sampai titik 2 diset.';
+  else { const vg = enu(c.b, c.a); el.textContent = `Kalibrasi lengkap. Jarak GPS titik 1→2: ${fmt(Math.hypot(vg.x, vg.z))} m (denah: ${fmt(Math.hypot(CAL_B.x - START.x, CAL_B.z - START.z))} m).`; }
+}
+document.getElementById('cal1').addEventListener('click', () => { if (!state.gps.smooth) { toast('Belum ada sinyal GPS. Aktifkan mode GPS dan tunggu sebentar.'); return; } state.cal.a = { ...state.gps.smooth }; state.cal.b = null; store.set('cal', state.cal); revealAround(START.x, START.z, state.radius + 2); toast('Titik 1 (Entrance Gate) tersimpan'); refreshCalInfo(); });
+document.getElementById('cal2').addEventListener('click', () => { if (!state.cal.a) { toast('Set titik 1 dulu di Entrance Gate'); return; } if (!state.gps.smooth) return; const vg = enu(state.gps.smooth, state.cal.a); if (Math.hypot(vg.x, vg.z) < 3) { toast('Terlalu dekat dengan titik 1. Jalan ±9 m dulu.'); return; } state.cal.b = { ...state.gps.smooth }; store.set('cal', state.cal); toast('Titik 2 tersimpan, kalibrasi lengkap'); refreshCalInfo(); });
+document.getElementById('calReset').addEventListener('click', () => { state.cal = { a: null, b: null, rot: 0 }; rotIn.value = 0; document.getElementById('rotVal').textContent = '0°'; store.set('cal', state.cal); refreshCalInfo(); });
+document.getElementById('resetProgress').addEventListener('click', () => {
+  state.seen.clear(); state.stamps.clear(); state.maxSimul = 0; state.foundToilet = false; doneM.clear(); resetFog();
+  BOOTHS.forEach(b => { b.lit = 0; setBoothDim(b, true); b.label.visible = false; setLabel(b, ''); });
+  hallDone = false; arrived = false; if (focus) endFocus(); stopBoothGuide();
+  if (state.mode === 'sim') { state.pos = { ...START }; state.target = null; }
+  lastNearKey = '#'; renderMissions(); toast('Progres jelajah direset'); hide('settingsOverlay');
+});
+
+// Start overlay: character picker
+const sw = document.getElementById('swatches');
+COLORS.forEach(c => { const b = document.createElement('button'); b.className = 'swatch' + (c === state.color ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Warna ' + c);
+  b.addEventListener('click', () => { state.color = c; store.set('color', c); heroBodyMat.color.set(c); sw.querySelectorAll('.swatch').forEach(x => x.classList.toggle('on', x === b)); }); sw.appendChild(b); });
+const hats = document.getElementById('hats');
+['beruang', 'kelinci', 'bebek'].forEach(h => { const b = document.createElement('button'); b.className = 'pill' + (h === state.hat ? ' on' : ''); b.textContent = h[0].toUpperCase() + h.slice(1);
+  b.addEventListener('click', () => { state.hat = h; store.set('hat', h); buildEars(); hats.querySelectorAll('.pill').forEach(x => x.classList.toggle('on', x === b)); }); hats.appendChild(b); });
+heroBodyMat.color.set(state.color);
+function begin(mode) {
+  role = ['media', 'kol'].includes(pendingRole) && isUnlocked(pendingRole) ? pendingRole : 'visitor';
+  setHeroLabel(role === 'visitor' ? 'Kamu' : 'Kamu · ' + ROLE_DEFS[role].name);
+  hide('startOverlay'); state.started = true; renderAnnounce(); setMode(mode); revealAround(state.pos.x, state.pos.z, state.radius + 2); renderMissions(); toast(mode === 'gps' ? 'Mode GPS aktif. Kalibrasi di menu Atur saat di Entrance Gate.' : 'Selamat datang di IMBEX 2026!'); if (mode === 'gps') { refreshCalInfo(); setTimeout(() => show('settingsOverlay'), 600); } }
+document.getElementById('startSim').addEventListener('click', () => begin('sim'));
+document.getElementById('startGps').addEventListener('click', () => begin('gps'));
+
+/* ---------- Overview map (2D, no highlight) ---------- */
+function drawMap() {
+  const cv = document.getElementById('mapCanvas'), r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = r.width * dpr; cv.height = r.height * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const W = r.width, H = r.height, pad = 46;
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs) + 6;
+  const k = Math.min((W - pad * 2) / (maxX - minX), (H - pad * 2) / (maxZ - minZ));
+  const ox = (W - (maxX - minX) * k) / 2 - minX * k, oz = (H - (maxZ - minZ) * k) / 2 - minZ * k;
+  const P = (x, z) => [ox + x * k, oz + z * k];
+  g.fillStyle = '#2e2557'; g.fillRect(0, 0, W, H);
+  g.beginPath(); FLOOR.forEach(([x, z], i) => { const [a, b] = P(x, z); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath();
+  g.fillStyle = '#3d5bf0'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#efeaff'; g.stroke();
+  const box = (s, fill) => { g.save(); const [a, b] = P(s.cx, s.cz); g.translate(a, b); g.rotate(-(s.rot || 0)); g.fillStyle = fill; g.fillRect(-s.w * k / 2, -s.d * k / 2, s.w * k, s.d * k); g.restore(); };
+  { const [a, b] = P(FNB.cx - FNB.w / 2, FNB.cz - FNB.d / 2); g.fillStyle = 'rgba(159,216,255,.5)'; g.fillRect(a, b, FNB.w * k, FNB.d * k); }
+  BOOTHS.forEach(b => box(b, 'rgba(255,255,255,.16)'));
+  STRUCTS.forEach(s => box(s, s.kind === 'facility' ? '#8fb3ff' : 'rgba(255,255,255,.3)'));
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  const lab = (t, x, z, sz) => { const [a, b] = P(x, z); g.font = `700 ${sz}px ${FONT}`; g.lineWidth = 4; g.strokeStyle = 'rgba(20,14,40,.75)'; g.strokeText(t, a, b); g.fillText(t, a, b); };
+  lab('Main Lobby', STRUCTS[0].cx, STRUCTS[0].cz, Math.max(16, k * 2.4));
+  lab('F&B Area', FNB.cx, FNB.cz, 14); lab('Toilet', STRUCTS[3].cx, STRUCTS[3].cz, 13); lab('Toilet', STRUCTS[4].cx, STRUCTS[4].cz, 13);
+  lab('↑ Plenary Hall', X(800), Z(40) + 2.5, 13); lab('Entrance Gate', START.x, Z(1250) + 3.5, 14);
+  { const [a, b] = P(X(1440), Z(800)); g.fillStyle = 'rgba(246,165,200,.85)'; g.fillRect(a, b, 6 * k, 150 * S * k); }
+  lab('Assembly Hall →', EXIT_ASSEMBLY.x - 4, EXIT_ASSEMBLY.z - 4.5, 13);
+  if ((boothGuide || (hallDone && !arrived)) && pathPts.length > 1) {
+    const col = boothGuide ? '#ff5fa8' : '#ffd166';
+    g.beginPath(); pathPts.forEach((p, i) => { const [a, b] = P(p.x, p.z); i ? g.lineTo(a, b) : g.moveTo(a, b); });
+    g.strokeStyle = col; g.lineWidth = 4; g.setLineDash([10, 7]); g.stroke(); g.setLineDash([]);
+    const q = pathPts[pathPts.length - 1], r = pathPts[pathPts.length - 2], [qa, qb] = P(q.x, q.z), ang = Math.atan2(q.z - r.z, q.x - r.x);
+    g.beginPath(); g.moveTo(qa + Math.cos(ang) * 10, qb + Math.sin(ang) * 10); g.lineTo(qa + Math.cos(ang + 2.5) * 10, qb + Math.sin(ang + 2.5) * 10); g.lineTo(qa + Math.cos(ang - 2.5) * 10, qb + Math.sin(ang - 2.5) * 10); g.closePath(); g.fillStyle = col; g.fill();
+  }
+  if (ovalBooth) { // destination of a search, shown as a pin (not a proximity highlight)
+    const [a, b] = P(ovalBooth.cx, ovalBooth.cz);
+    g.beginPath(); g.ellipse(a, b, ovalBooth.w * k / 2 + 8, ovalBooth.d * k / 2 + 8, -ovalBooth.rot, 0, Math.PI * 2); g.strokeStyle = '#ff5fa8'; g.lineWidth = 3; g.stroke();
+    lab((boothGuide || focus || {}).brand || ovalBooth.brands[0], ovalBooth.cx, ovalBooth.cz - ovalBooth.d / 2 - 2.2, 13);
+  }
+  // player
+  const [px, pz] = P(state.pos.x, state.pos.z); const acc = state.mode === 'gps' && state.gps.acc ? Math.min(30, state.gps.acc) : 1.2;
+  g.beginPath(); g.arc(px, pz, Math.max(10, acc * k), 0, Math.PI * 2); g.fillStyle = 'rgba(79,220,188,.2)'; g.fill(); g.strokeStyle = '#4fdcbc'; g.lineWidth = 2; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]);
+  g.beginPath(); g.ellipse(px, pz, 8, 9, 0, 0, Math.PI * 2); g.fillStyle = state.color; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  g.beginPath(); g.arc(px - 6, pz - 9, 3.5, 0, Math.PI * 2); g.arc(px + 6, pz - 9, 3.5, 0, Math.PI * 2); g.fillStyle = '#fff1f6'; g.fill();
+  lab('Kamu', px, pz - 22, 13);
+}
+
+/* ---------- Stage notifications ---------- */
+// Stage Schedule, IMBEX 2026 Visitor Guide (update 17 Nov 2026): [stage, day (Nov), start, end, title]
+const SCHEDULE = [
+  ["P",27,"11:00","11:45","Sugarbaby Breastfeeding Essentials Special Launch"],
+  ["P",27,"12:00","12:45","Alamii Noodle, Cita Rasa Nusantara"],
+  ["P",27,"13:00","13:45","Newborn Daily Care: Little Baby, Big Confidence From First Touch to Everyday Care with Bidan Erie"],
+  ["P",27,"14:00","14:45","LITTLE SKIN, BIG CARE Understanding Your Baby’s Skin Barrier from Newborn to Toddler"],
+  ["P",27,"15:00","15:45","Farlin MPASI Master Class & Cooking Challenge with Nutritionist"],
+  ["P",27,"16:00","16:45","Baby Crawling Challenge with Mustela"],
+  ["P",27,"17:00","17:45","Motherlove Hair Styling Competition with Fathers"],
+  ["P",27,"18:00","18:46","Ayah beraksi bareng Quokka"],
+  ["P",27,"20:00","20:45","Talk Show with Shasa Zania x Philips Avent From Day to Night : Mama’s Got This!"],
+  ["P",28,"11:00","11:45","Interlac Family Star Competition"],
+  ["P",28,"12:00","13:45","Zwitsal x Nikita Willy: Jaga Kulitnya Hari Ini untuk Nanti dengan GentleShield"],
+  ["P",28,"14:00","15:45","Yummy Bites Dance Competition Gummy Time, Happy Time"],
+  ["P",28,"16:00","16:45","Dance Competition with Molagi"],
+  ["P",28,"17:00","17:45","Kapasitas Lambung Si Kecil"],
+  ["P",28,"18:00","18:45","Launching Product Special Birthday CuddleMe 16th"],
+  ["P",28,"19:00","19:45","After Hours Prenatal Yoga Sesh: Mama, Take a Breath!"],
+  ["P",29,"11:00","11:45","BUMB, BREATH & BLOOM Nyaman sejak dalam kandungan Prenatal Yoga with Libby"],
+  ["P",29,"12:00","12:45","Healthy Baby, Happy Mommy: Merawat Anak Tanpa Melupakan Diri Sendiri by dr Shane Tuty Cornish (CBS, IBCLC)"],
+  ["P",29,"13:00","13:45","KIDS’ TALENT SHOW & HEALTH TALKS Bahaya ISPA pada Anak dan Cara Mencegahnya"],
+  ["P",29,"14:00","14:45","[Sohoney Jr] Little Health Talk: Anak Susah Naik BB Walau Makannya Banyak."],
+  ["P",29,"15:00","15:45","Bumper Bed: Membatasi Gerak atau Mendukung Tumbuh Kembang Anak?"],
+  ["P",29,"16:00","16:45","LIVE COOKING with Bumbu Bunda"],
+  ["P",29,"17:00","19:45","RISING LITTLE STARS"],
+  ["A",27,"11:00","11:45","Smart Parent, Happy Baby: Tetap Produktif dengan Babywearing"],
+  ["A",27,"12:00","12:45","Paggilan untuk Moms & Dads: Bebersih Rumah Gratis dari KliknClean"],
+  ["A",27,"13:00","13:45","Bloome Parenting Talks"],
+  ["A",27,"14:00","14:45","Demam pada Bayi: Mana yang Normal, Mana yang Perlu Diwaspadai? (dr. Winny Anggreni Korayan, Sp.A)"],
+  ["A",27,"15:00","15:45","Right Diapers, Better Life!"],
+  ["A",27,"16:00","16:45","Gigi Anak Terlihat Sehat, Yakin Bebas Karies?"],
+  ["A",27,"17:00","17:45","Bank Negara Indonesia"],
+  ["A",27,"18:00","18:45","Mommyclopedia: Ngobrolin Tumbuh Kembang Anak Bersama Ahlinya"],
+  ["A",27,"19:00","19:45","IMBEX Auction"],
+  ["A",28,"11:00","11:45","Di Tengah Polusi dan Virus, Bagaimana Sinbiotik Dukung Imun si Kecil?"],
+  ["A",28,"12:00","12:45","Facial Wash Anak: Harus Kesat atau Justru Gentle?"],
+  ["A",28,"13:00","13:45","SMART MPASI JOURNEY WITH GEA BABY - Cook, Learn & Share"],
+  ["A",28,"14:00","14:45","Frisian Flag: Peran Omega 3 & 6 dalam Mendukung Langkah Cermat Anak"],
+  ["A",28,"15:00","15:45","Musim Hujan Segera Tiba—Sudah Siap Lindungi Keluarga dari DBD bersama dr. I Gusti Ayu Nyoman Partiwi, Sp.A, MARS - Dokter Spesialis Anak"],
+  ["A",28,"16:00","16:45","Kulit Anak Punya Cerita: Kenali, Pahami, dan Rawat Sejak Dini"],
+  ["A",28,"17:00","17:45","Little Fab Dance Competition"],
+  ["A",28,"18:00","18:45","MOM UUNG - THE SMARTER WAY TO PUMP Meet the New S2 Handsfree with Amanda Manopo"],
+  ["A",28,"19:00","19:45","IMBEX Auction"],
+  ["A",29,"11:00","11:45","ASI Bikin Bayi Kuning, Mitos atau Fakta? (dr. Elizabeth Margaretha P, MARS, CIMI)"],
+  ["A",29,"12:00","12:45","Bebas BPA, Pilihan #YangTerbaik untuk Masa Depan Si Kecil"],
+  ["A",29,"13:00","13:45","MIRUGO"],
+  ["A",29,"14:00","14:45","Bebio Skin Talk: Kenali Kulit Si Kecil, Rawat dengan Tepat"],
+  ["A",29,"15:00","15:45","Dental health talkshow with omica"],
+  ["A",29,"16:00","16:45","Hangatnya Pelukan Mama: Telon Balm Masa Kini untuk Si Kecil"],
+  ["A",29,"17:00","17:45","VITABUMIN"],
+  ["A",29,"18:00","18:45","Understanding Your Baby: Sleep, Cry & Soothe Decode Your Baby's Cues, Comfort with Confidence with Bidan Yessie"],
+  ["A",29,"19:00","19:45","IMBEX Auction"],
+  ["B",27,"11:00","11:45","Talkshow Parenting Interaktif. Main Bareng, Tumbuh Bareng: Gently Parenting di Era Layar Digital & Notifikasi"],
+  ["B",27,"12:00","12:45","Clay Diorama Making with Picknic Art Studio"],
+  ["B",27,"14:00","14:45","Jastip Lebih Mudah, Rekap Pesanan otomatis dengan AI, Lio Jastip by Lion Parcel"],
+  ["B",27,"15:00","15:45","Health Talk & Sharing Session Botol Susu Bukan Cuma Soal Anti Colic"],
+  ["B",27,"16:00","16:45","60 Second With Dad Sponsored by Fluffy Kids"],
+  ["B",27,"17:00","17:45","Double Love Double Protection: Vaksin untuk Ibu Hamil dan Janin"],
+  ["B",27,"18:00","19:45","COSPLAY COMPETITION"],
+  ["B",28,"11:00","11:45","BRAWIJAYA HOSPITAL"],
+  ["B",28,"12:00","12:45","BABA, LILI, TATA PERFORMANCE"],
+  ["B",28,"13:00","13:45","MILAND"],
+  ["B",28,"14:00","15:45","Happy Tummy, Happy Child: Rahasia di Balik Anak Aktif, Ceria, dan Sehat bersama Dr. Rita Ramayulis, DCN, M.Kes. (Ahli Gizi)"],
+  ["B",28,"16:00","17:45","BUSY LITTLE HANDS"],
+  ["B",28,"18:00","18:45","Umbrella Painting with Picknic Art Studio"],
+  ["B",28,"19:00","19:45","Spark Your Dreams with Kidspreneur Community"],
+  ["B",29,"11:00","13:45","RACE LITTLE CRAWLERS With Gekobebe Supported by Berries Pants"],
+  ["B",29,"14:00","14:45","Lila Mini Show - by Enchanting Valley presented by Taman Safari Indonesia"],
+  ["B",29,"15:00","15:45","Bubbly Buds Bath Time: Explore, Play & Win!"],
+  ["B",29,"16:00","16:45","Sand Art Making Picknic Art Studio X IMBEX 2026"],
+  ["B",29,"17:00","17:45","Dance Challenge With Jingle Dee-Dee"],
+  ["B",29,"18:00","18:45","ANNOUNCEMENT LUCKY DRAW"]
+];
+const STAGES = {
+  P: { name: 'Plenary Stage', area: 'Plenary Hall', hint: 'dari Main Lobby lurus ke utara', color: '#8ee06a' },
+  A: { name: 'Stage Hall A', area: 'Hall A', hint: 'lewat Cendrawasih Hall, sisi barat', color: '#6fc3ff' },
+  B: { name: 'Stage Hall B', area: 'Hall B', hint: 'lewat Hall A, area paling barat', color: '#ffad5c' }
+};
+const toMin = s => +s.slice(0, 2) * 60 + +s.slice(3);
+const EVENTS = SCHEDULE.map(([s, d, a, b, title], id) => ({ id, s, d, a, b, title, start: toMin(a), end: toMin(b) }));
+const DAYS = { 27: 'Jum, 27 Nov', 28: 'Sab, 28 Nov', 29: 'Min, 29 Nov' };
+const clock = { day: 28, min: 13 * 60 + 52, speed: 1, real: false };
+const subs = store.get('subs', { P: true, A: true, B: true });
+const notified = new Set();
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');
+function jakartaNow() {
+  try { const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date()).forEach(x => p[x.type] = x.value);
+    return { y: +p.year, mo: +p.month, d: +p.day, min: +p.hour * 60 + +p.minute + +p.second / 60 }; } catch (e) { return null; }
+}
+function syncReal() { const n = jakartaNow(); clock.real = !!(n && n.y === 2026 && n.mo === 11 && DAYS[n.d] && n.min >= 600 && n.min <= 1260); if (clock.real) { clock.day = n.d; clock.min = n.min; } }
+function markPassed() { notified.clear(); EVENTS.forEach(e => { if (e.d !== clock.day) return; if (clock.min >= e.start - 10) notified.add(e.id + ':10'); if (clock.min >= e.start) notified.add(e.id + ':0'); }); }
+syncReal(); markPassed();
+function tickClock(dt) {
+  if (clock.real) syncReal(); else clock.min = Math.min(21 * 60, clock.min + dt * clock.speed / 60);
+  EVENTS.forEach(e => {
+    if (e.d !== clock.day || !subs[e.s]) return;
+    if (!notified.has(e.id + ':10') && clock.min >= e.start - 10 && clock.min < e.start) { notified.add(e.id + ':10'); stageToast(e, `${Math.max(1, Math.ceil(e.start - clock.min))} menit lagi`); }
+    if (!notified.has(e.id + ':0') && clock.min >= e.start && clock.min < e.end) { notified.add(e.id + ':0'); notified.add(e.id + ':10'); stageToast(e, 'mulai sekarang'); }
+  });
+}
+function stageToast(e, when) { if (state.started) toast(`${STAGES[e.s].name} · ${when}: ${e.title}`, 6000); }
+function badgeCount() { return EVENTS.filter(e => e.d === clock.day && subs[e.s] && ((clock.min >= e.start && clock.min < e.end) || (e.start > clock.min && e.start - clock.min <= 15))).length; }
+function updateBadge() { const n = badgeCount(), b = document.getElementById('notifBadge'); b.hidden = !n; b.textContent = n; }
+function evItem(e) {
+  const live = clock.min >= e.start && clock.min < e.end, st = STAGES[e.s];
+  const row = document.createElement('div'); row.className = 'ev' + (live ? ' live' : '');
+  const tm = document.createElement('div'); tm.className = 'tm'; tm.textContent = `${e.a}–${e.b}`;
+  const meta = document.createElement('div'); meta.className = 'meta';
+  const chip = document.createElement('span'); chip.className = 'chip'; chip.style.background = st.color; chip.textContent = st.name;
+  const when = document.createElement('span'); when.textContent = live ? `berlangsung · sisa ${Math.ceil(e.end - clock.min)} menit` : `mulai ${Math.ceil(e.start - clock.min)} menit lagi`;
+  meta.append(chip, when);
+  const ttl = document.createElement('div'); ttl.className = 'ttl'; ttl.textContent = e.title;
+  const where = document.createElement('div'); where.className = 'where'; where.textContent = `${st.area} · ${st.hint}`;
+  row.append(tm, meta, ttl, where);
+  if (live) { const bar = document.createElement('div'); bar.className = 'bar'; const i = document.createElement('i'); i.style.width = Math.round((clock.min - e.start) / (e.end - e.start) * 100) + '%'; bar.appendChild(i); where.after(bar); bar.style.gridColumn = '2'; }
+  return row;
+}
+let dragging = false;
+function renderNotif() {
+  document.getElementById('clockText').textContent = `${DAYS[clock.day]} · ${hhmm(clock.min)}`;
+  document.getElementById('clockMode').textContent = clock.real ? 'waktu nyata (WIB)' : (clock.speed > 1 ? `waktu demo ×${clock.speed}` : 'waktu demo');
+  if (!dragging) document.getElementById('clockRange').value = Math.round(clock.min);
+  document.querySelectorAll('#dayPills .pill').forEach(p => p.classList.toggle('on', +p.dataset.day === clock.day));
+  document.querySelectorAll('[data-speed]').forEach(p => p.classList.toggle('on', +p.dataset.speed === clock.speed));
+  document.querySelectorAll('#stageSubs .pill').forEach(p => p.classList.toggle('on', !!subs[p.dataset.stage]));
+  const list = document.getElementById('notifList'); list.textContent = '';
+  const today = EVENTS.filter(e => e.d === clock.day && subs[e.s]);
+  const groups = [
+    ['Sedang berlangsung', today.filter(e => clock.min >= e.start && clock.min < e.end)],
+    ['Segera mulai (60 menit ke depan)', today.filter(e => e.start > clock.min && e.start - clock.min <= 60)],
+    ['Nanti hari ini', today.filter(e => e.start - clock.min > 60).slice(0, 8)]
+  ];
+  if (!today.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Pilih minimal satu stage untuk melihat jadwal.'; list.appendChild(p); return; }
+  groups.forEach(([title, evs]) => {
+    const h = document.createElement('p'); h.className = 'sec'; h.textContent = title; list.appendChild(h);
+    if (!evs.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Tidak ada acara.'; list.appendChild(p); }
+    evs.forEach(e => list.appendChild(evItem(e)));
+  });
+}
+{
+  const dp = document.getElementById('dayPills');
+  Object.entries(DAYS).forEach(([d, t]) => { const b = document.createElement('button'); b.className = 'pill'; b.dataset.day = d; b.textContent = t;
+    b.addEventListener('click', () => { clock.real = false; clock.day = +d; markPassed(); renderNotif(); updateBadge(); }); dp.appendChild(b); });
+  const ss = document.getElementById('stageSubs');
+  Object.entries(STAGES).forEach(([k, s]) => { const b = document.createElement('button'); b.className = 'pill'; b.dataset.stage = k; b.textContent = s.name;
+    b.addEventListener('click', () => { subs[k] = !subs[k]; store.set('subs', subs); renderNotif(); updateBadge(); }); ss.appendChild(b); });
+  document.querySelectorAll('[data-speed]').forEach(b => b.addEventListener('click', () => { clock.speed = +b.dataset.speed; renderNotif(); }));
+  const cr = document.getElementById('clockRange');
+  cr.addEventListener('input', () => { dragging = true; clock.real = false; clock.min = +cr.value; markPassed(); renderNotif(); updateBadge(); });
+  cr.addEventListener('change', () => { dragging = false; });
+  document.getElementById('btnNotif').addEventListener('click', () => { renderNotif(); show('notifOverlay'); });
+}
+
+/* ---------- Hall completion: path arrows to the next hall (Assembly Hall) ---------- */
+STRUCTS.forEach(s => { s.rot = s.rot || 0; });
+const GRID = { nx: FOG.nx, nz: FOG.nz, walk: new Uint8Array(FOG.nx * FOG.nz) };
+const cellX = i => FOG.x0 + (i + .5) * FOG.cell, cellZ = j => FOG.z0 + (j + .5) * FOG.cell;
+function buildWalkGrid() { // rebuilt whenever the Organizer publishes a new booth layout
+  GRID.walk.fill(0);
+  for (let j = 0; j < GRID.nz; j++) for (let i = 0; i < GRID.nx; i++) {
+    const x = cellX(i), z = cellZ(j); if (!inPoly(x, z)) continue;
+    let ok = true; for (const s of SOLIDS) if (edgeDist(s, x, z) < 0.55) { ok = false; break; }
+    GRID.walk[j * GRID.nx + i] = ok ? 1 : 0;
+  }
+}
+buildWalkGrid();
+const cellOf = (x, z) => [Math.floor((x - FOG.x0) / FOG.cell), Math.floor((z - FOG.z0) / FOG.cell)];
+const walkable = (i, j) => i >= 0 && j >= 0 && i < GRID.nx && j < GRID.nz && GRID.walk[j * GRID.nx + i] === 1;
+function nearestWalk(x, z) {
+  const [ci, cj] = cellOf(x, z);
+  for (let r = 0; r < 16; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+    if (walkable(ci + di, cj + dj)) return (cj + dj) * GRID.nx + ci + di;
+  }
+  return -1;
+}
+function astar(s, g) {
+  const N = GRID.nx * GRID.nz, cost = new Float32Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), closed = new Uint8Array(N), heap = [];
+  const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+  const pop = () => { const first = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return first; };
+  const gx = g % GRID.nx, gz = (g / GRID.nx) | 0;
+  const h = i => { const dx = Math.abs(i % GRID.nx - gx), dz = Math.abs(((i / GRID.nx) | 0) - gz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  cost[s] = 0; push(h(s), s);
+  while (heap.length) {
+    const cur = pop()[1]; if (cur === g) break; if (closed[cur]) continue; closed[cur] = 1;
+    const ci = cur % GRID.nx, cj = (cur / GRID.nx) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue; const ni = ci + di, nj = cj + dj;
+      if (!walkable(ni, nj)) continue; const n = nj * GRID.nx + ni; if (closed[n]) continue;
+      if (di && dj && (!walkable(ni, cj) || !walkable(ci, nj))) continue;
+      const nc = cost[cur] + (di && dj ? 1.414 : 1);
+      if (nc < cost[n]) { cost[n] = nc; came[n] = cur; push(nc + h(n), n); }
+    }
+  }
+  if (s !== g && came[g] === -1) return null;
+  const out = []; for (let c = g; c !== -1; c = came[c]) { out.push({ x: cellX(c % GRID.nx), z: cellZ((c / GRID.nx) | 0) }); if (c === s) break; }
+  return out.reverse();
+}
+function los(a, b) { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25); for (let k = 1; k < n; k++) { const [i, j] = cellOf(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n); if (!walkable(i, j)) return false; } return true; }
+function simplify(p) { if (p.length < 3) return p; const out = [p[0]]; let a = 0; while (a < p.length - 1) { let b = p.length - 1; while (b > a + 1 && !los(p[a], p[b])) b--; out.push(p[b]); a = b; } return out; }
+
+const chevShape = new THREE.Shape(); chevShape.moveTo(0.55, 0); chevShape.lineTo(-0.1, 0.5); chevShape.lineTo(-0.42, 0.5); chevShape.lineTo(0.2, 0); chevShape.lineTo(-0.42, -0.5); chevShape.lineTo(-0.1, -0.5); chevShape.closePath();
+const chevGeo = new THREE.ShapeGeometry(chevShape); chevGeo.rotateX(-Math.PI / 2);
+const chevMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .95, depthWrite: false });
+const CHEVS = Array.from({ length: 56 }, () => { const m = new THREE.Mesh(chevGeo, chevMat); m.position.y = 0.09; m.visible = false; m.renderOrder = 6; scene.add(m); return m; });
+const exitRing = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.7, 40), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .8, depthWrite: false }));
+exitRing.rotation.x = -Math.PI / 2; exitRing.position.set(EXIT_ASSEMBLY.x, 0.08, EXIT_ASSEMBLY.z); exitRing.visible = false; scene.add(exitRing);
+{ // doorway teaser: Assembly Hall is not built yet in this stage
+  const w = 130 * S, d = 150 * S;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0xf6a5c8 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(X(1440) + w / 2, 0.01, Z(875)); scene.add(m);
+  const sp = textSprite('ASSEMBLY HALL →', { size: 36, bg: 'rgba(255,95,168,.95)', border: '#ffffff', sub: 'tahap berikutnya', subColor: '#2a0f22' }); sp.position.set(X(1440) + w / 2, 2.2, Z(875)); scene.add(sp);
+}
+let hallDone = false, arrived = false, pathPts = [], pathLen = 0, pathTimer = 0;
+let focus = null;      // {b, brand}: camera parked on a searched booth, waiting for "Oke"
+let boothGuide = null; // {b, brand, goal}: arrows from the character to a searched booth
+const banner = { el: document.getElementById('hallBanner'), title: document.getElementById('hallTitle'), sub: document.getElementById('hallSub'), cancel: document.getElementById('guideCancel') };
+function setBanner(title, sub, cancellable) { banner.el.hidden = false; banner.title.textContent = title; banner.sub.textContent = sub; banner.cancel.hidden = !cancellable; banner.el.classList.toggle('pink', !!cancellable); }
+function restoreHallBanner() {
+  if (!hallDone) { banner.el.hidden = true; return; }
+  if (arrived) setBanner('Kamu di pintu Assembly Hall', 'Peta Assembly Hall dibuat di tahap berikutnya', false);
+  else setBanner(`Main Lobby selesai! ${BOOTHS.length}/${BOOTHS.length} booth`, 'Ikuti panah kuning ke pintu Assembly Hall', false);
+}
+function checkHall() {
+  if (hallDone || state.seen.size < BOOTHS.length) return;
+  hallDone = true; arrived = false; pathTimer = 0;
+  if (!boothGuide) restoreHallBanner();
+  toast('Semua booth Main Lobby sudah dikunjungi. Lanjut ke Assembly Hall!', 4500);
+  renderMissions();
+}
+function computePath(goal) {
+  const s = nearestWalk(state.pos.x, state.pos.z), g = nearestWalk(goal.x, goal.z);
+  const p = s >= 0 && g >= 0 ? astar(s, g) : null;
+  pathPts = p ? [{ x: state.pos.x, z: state.pos.z }, ...simplify(p).slice(1), { x: goal.x, z: goal.z }] : [];
+  pathLen = 0; for (let k = 1; k < pathPts.length; k++) pathLen += Math.hypot(pathPts[k].x - pathPts[k - 1].x, pathPts[k].z - pathPts[k - 1].z);
+}
+// Walkable spot just outside a booth, on the side closest to the visitor
+function approachPoint(b) {
+  const c = Math.cos(b.rot), s = Math.sin(b.rot), cand = [], off = 0.9;
+  for (let t = -0.4; t <= 0.41; t += 0.2) {
+    [[b.w / 2 + off, t * b.d], [-(b.w / 2 + off), t * b.d], [t * b.w, b.d / 2 + off], [t * b.w, -(b.d / 2 + off)]].forEach(([lx, lz]) => {
+      const x = b.cx + c * lx + s * lz, z = b.cz - s * lx + c * lz, [i, j] = cellOf(x, z);
+      if (walkable(i, j)) cand.push({ x, z, d: Math.hypot(x - state.pos.x, z - state.pos.z) });
+    });
+  }
+  cand.sort((p, q) => p.d - q.d);
+  return cand[0] || { x: b.cx, z: b.cz + b.d / 2 + off };
+}
+// Pulsing oval around the searched booth
+let oval = null, ovalBooth = null;
+function showOval(b) {
+  hideOval();
+  const a = b.w / 2 + 1.15, bb = b.d / 2 + 1.15, sh = new THREE.Shape(), hole = new THREE.Path();
+  sh.absellipse(0, 0, a, bb, 0, Math.PI * 2, false, 0); hole.absellipse(0, 0, a - 0.3, bb - 0.3, 0, Math.PI * 2, true, 0); sh.holes.push(hole);
+  const geo = new THREE.ShapeGeometry(sh, 64); geo.rotateX(-Math.PI / 2);
+  oval = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff5fa8, transparent: true, opacity: .95, depthWrite: false }));
+  oval.position.set(b.cx, 0.11, b.cz); oval.rotation.y = b.rot; oval.renderOrder = 7; scene.add(oval); ovalBooth = b;
+}
+function hideOval() { if (!oval) return; scene.remove(oval); oval.geometry.dispose(); oval.material.dispose(); oval = null; ovalBooth = null; }
+const focusPanel = document.getElementById('focusPanel');
+function focusBooth(b, brand) {
+  focus = { b, brand }; state.target = null; showOval(b);
+  document.getElementById('focusName').textContent = brand;
+  const d = edgeDist(b, state.pos.x, state.pos.z);
+  document.getElementById('focusMeta').textContent = `Booth ${b.code}` + (b.brands.length > 1 ? ` · ${b.brands.length} brand` : '') + (state.started ? ` · ±${Math.max(1, Math.round(d))} m dari posisimu` : '');
+  document.body.classList.add('focusing'); focusPanel.hidden = false;
+  setTimeout(() => document.getElementById('focusOk').focus({ preventScroll: true }), 50);
+}
+function endFocus() { focus = null; focusPanel.hidden = true; document.body.classList.remove('focusing'); }
+document.getElementById('focusOk').addEventListener('click', () => {
+  const { b, brand } = focus; endFocus();
+  if (!state.started) { hideOval(); return; }
+  if (edgeDist(b, state.pos.x, state.pos.z) <= 1.6) { toast(`Kamu sudah di depan ${brand} (${b.code})`); hideOval(); restoreHallBanner(); return; }
+  boothGuide = { b, brand, goal: approachPoint(b) }; pathTimer = 0;
+  setBanner(`Menuju ${brand}`, `Booth ${b.code} · menghitung jalur…`, true);
+});
+document.getElementById('focusCancel').addEventListener('click', () => { endFocus(); if (boothGuide) showOval(boothGuide.b); else hideOval(); });
+function stopBoothGuide() { boothGuide = null; hideOval(); CHEVS.forEach(c => c.visible = false); pathPts = []; pathTimer = 0; restoreHallBanner(); }
+banner.cancel.addEventListener('click', stopBoothGuide);
+function placeChevrons(t) {
+  const gap = 1.5; let s = 1.3 + (t * 1.8) % gap, seg = 1, segStart = 0, idx = 0;
+  while (idx < CHEVS.length && s < pathLen - 0.8 && seg < pathPts.length) {
+    const a = pathPts[seg - 1], b = pathPts[seg], L = Math.hypot(b.x - a.x, b.z - a.z);
+    if (s > segStart + L) { segStart += L; seg++; continue; }
+    const f = L ? (s - segStart) / L : 0, dx = (b.x - a.x) / (L || 1), dz = (b.z - a.z) / (L || 1);
+    const m = CHEVS[idx++]; m.visible = true; m.position.set(a.x + (b.x - a.x) * f, 0.09, a.z + (b.z - a.z) * f);
+    m.rotation.y = Math.atan2(-dz, dx); m.scale.setScalar(Math.min(1, (s - 0.6) / 2.2));
+    s += gap;
+  }
+  for (; idx < CHEVS.length; idx++) CHEVS[idx].visible = false;
+}
+function updateGuide(dt, t) {
+  if (oval) oval.scale.setScalar(1 + 0.06 * Math.sin(t * 5));
+  exitRing.visible = hallDone && !boothGuide;
+  // 1) Guidance to a searched booth takes priority
+  if (boothGuide) {
+    const { b, brand } = boothGuide;
+    if (edgeDist(b, state.pos.x, state.pos.z) <= 1.6) { toast(`Sampai di ${brand} (${b.code})!`, 4000); stopBoothGuide(); return; }
+    chevMat.color.set(0xff5fa8);
+    pathTimer -= dt;
+    if (pathTimer <= 0) { pathTimer = 0.35; computePath(boothGuide.goal); banner.sub.textContent = pathPts.length ? `Booth ${b.code} · ikuti panah pink · ±${Math.max(1, Math.round(pathLen))} m` : `Booth ${b.code} · jalur tidak ditemukan dari posisi ini`; }
+    else if (pathPts.length) pathPts[0] = { x: state.pos.x, z: state.pos.z };
+    placeChevrons(t); return;
+  }
+  // 2) Hall finished: arrows to the next hall
+  chevMat.color.set(0xffd166);
+  if (!hallDone) { if (CHEVS[0].visible) CHEVS.forEach(c => c.visible = false); return; }
+  exitRing.scale.setScalar(1 + 0.12 * Math.sin(t * 4));
+  const dExit = Math.hypot(EXIT_ASSEMBLY.x - state.pos.x, EXIT_ASSEMBLY.z - state.pos.z);
+  if (!arrived && dExit < 2.4) { arrived = true; CHEVS.forEach(c => c.visible = false); restoreHallBanner(); toast('Sampai di pintu Assembly Hall!', 4000); }
+  if (arrived) { if (dExit > 6) { arrived = false; pathTimer = 0; restoreHallBanner(); } else return; }
+  pathTimer -= dt;
+  if (pathTimer <= 0) { pathTimer = 0.35; computePath(EXIT_ASSEMBLY); banner.sub.textContent = pathPts.length ? `Ikuti panah kuning ke Assembly Hall · ±${Math.round(pathLen)} m` : 'Jalur ke Assembly Hall tidak ditemukan dari posisi ini'; }
+  else if (pathPts.length) { pathPts[0] = { x: state.pos.x, z: state.pos.z }; }
+  placeChevrons(t);
+}
+
+/* ---------- Booth search (typo-tolerant) ---------- */
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const skeleton = s => s.replace(/ph/g, 'f').replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1'); // consonant sketch for half-remembered names
+const SEARCH_INDEX = [];
+BOOTHS.forEach(b => {
+  b.brands.forEach(name => { const n = norm(name), words = n.split(' '), c = n.replace(/ /g, '');
+    SEARCH_INDEX.push({ b, name, n, c, words, k: skeleton(c), ac: words.length > 1 ? words.map(w => w[0]).join('') : '' }); });
+  SEARCH_INDEX.push({ b, name: b.code, code: true, c: norm(b.code).replace(/ /g, '') });
+});
+function editDistance(a, b) { // optimal string alignment (Damerau–Levenshtein)
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  const d = Array.from({ length: m + 1 }, (_, i) => { const r = new Array(n + 1).fill(0); r[0] = i; return r; });
+  for (let j = 0; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+    const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[m][n];
+}
+function dice(a, b) {
+  if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+  const grams = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+  const A = grams(a), B = grams(b); let inter = 0; A.forEach((v, g) => inter += Math.min(v, B.get(g) || 0));
+  return 2 * inter / (a.length + b.length - 2);
+}
+const sim = (a, b) => 1 - editDistance(a, b) / Math.max(a.length, b.length);
+function scoreEntry(qn, qc, e) {
+  if (e.code) { if (e.c === qc) return 1; if (qc.length >= 2 && /\d/.test(qc) && e.c.endsWith(qc)) return 0.93; if (qc.length >= 2 && e.c.startsWith(qc)) return 0.9; return 0; }
+  if (e.n === qn || e.c === qc) return 1;
+  if (e.c.startsWith(qc)) return 0.96;
+  if (e.words.some(w => w.startsWith(qn))) return 0.92;
+  if (e.ac && e.ac === qc) return 0.9;                       // "bni" → Bank Negara Indonesia
+  if (e.c.includes(qc)) return 0.86;
+  if (qc.length < 3) return 0;
+  let s = Math.max(sim(qc, e.c), dice(qc, e.c), ...e.words.filter(w => w.length > 2).map(w => sim(qc, w)));
+  if (qc.length < e.c.length) s = Math.max(s, sim(qc, e.c.slice(0, qc.length)) * 0.92); // still typing, with a typo
+  const qk = skeleton(qc); if (qk.length >= 3 && e.k.length >= 3 && (e.k === qk || e.k.startsWith(qk))) s = Math.max(s, 0.78);
+  return s * 0.85;
+}
+function searchBooths(q) {
+  const qn = norm(q), qc = qn.replace(/ /g, ''); if (!qc) return [];
+  const best = new Map();
+  SEARCH_INDEX.forEach(e => { const s = scoreEntry(qn, qc, e); if (s < 0.45) return; const cur = best.get(e.b); if (!cur || s > cur.score) best.set(e.b, { b: e.b, name: e.code ? e.b.brands[0] : e.name, viaCode: !!e.code, score: s }); });
+  return [...best.values()].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 6);
+}
+const sInput = document.getElementById('searchInput'), sList = document.getElementById('suggest'), sWrap = document.getElementById('searchWrap');
+let sResults = [], sIdx = -1;
+function markText(el, text, q) {
+  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (i < 0) { el.textContent = text; return; }
+  el.append(text.slice(0, i)); const m = document.createElement('mark'); m.textContent = text.slice(i, i + q.length); el.append(m, text.slice(i + q.length));
+}
+function renderSuggest() {
+  const q = sInput.value.trim(); sList.textContent = ''; sIdx = -1; sList.hidden = false; sInput.setAttribute('aria-expanded', 'true');
+  if (!q) { const p = document.createElement('div'); p.className = 'sug-hint'; p.textContent = 'Ketik nama brand atau kode booth, misal Joie, Pigeon, atau M-A07.'; sList.appendChild(p); sResults = []; return; }
+  sResults = searchBooths(q);
+  if (!sResults.length) { const p = document.createElement('div'); p.className = 'sug-hint'; p.textContent = `Tidak ada booth yang mirip "${q}" di Main Lobby. Coba ejaan lain.`; sList.appendChild(p); return; }
+  if (sResults[0].score < 0.8) { const p = document.createElement('div'); p.className = 'sug-hint small'; p.textContent = 'Mungkin maksudmu:'; sList.appendChild(p); }
+  sResults.forEach((r, i) => {
+    const btn = document.createElement('button'); btn.className = 'sug'; btn.setAttribute('role', 'option'); btn.id = 'sug' + i;
+    const nm = document.createElement('span'); nm.className = 'nm'; markText(nm, r.name, r.score >= 0.8 && !r.viaCode ? q : '');
+    const cd = document.createElement('span'); cd.className = 'cd'; markText(cd, r.b.code, r.viaCode ? q : '');
+    const sub = document.createElement('span'); sub.className = 'sub';
+    const others = r.b.brands.filter(n => n !== r.name);
+    sub.textContent = (state.seen.has(r.b.code) ? 'Sudah dilewati' : 'Belum dilewati') + (others.length ? ' · juga: ' + others.slice(0, 3).join(', ') + (others.length > 3 ? ` +${others.length - 3}` : '') : '');
+    btn.append(nm, cd, sub);
+    btn.addEventListener('pointerdown', e => e.preventDefault()); // keep the input focused until click lands
+    btn.addEventListener('click', () => pickResult(i));
+    sList.appendChild(btn);
+  });
+}
+function pickResult(i) {
+  const r = sResults[i]; if (!r) return; sInput.value = r.name; closeSearch();
+  if (role === 'organizer') { select(r.b); org.cam = { x: r.b.cx, z: r.b.cz }; return; }
+  focusBooth(r.b, r.name);
+}
+function closeSearch() { sList.hidden = true; sWrap.classList.remove('open'); sInput.setAttribute('aria-expanded', 'false'); sInput.blur(); }
+sInput.addEventListener('input', renderSuggest);
+sInput.addEventListener('focus', () => { sWrap.classList.add('open'); renderSuggest(); });
+sInput.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== sInput) { sList.hidden = true; sWrap.classList.remove('open'); } }, 120));
+sInput.addEventListener('keydown', e => {
+  const items = sList.querySelectorAll('.sug');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!items.length) return; sIdx = (sIdx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach((it, k) => it.classList.toggle('on', k === sIdx)); sInput.setAttribute('aria-activedescendant', 'sug' + sIdx); }
+  else if (e.key === 'Enter') { e.preventDefault(); pickResult(sIdx >= 0 ? sIdx : 0); }
+  else if (e.key === 'Escape') closeSearch();
+});
+document.getElementById('btnSearch').addEventListener('click', () => { sWrap.classList.add('open'); sInput.focus(); });
+document.getElementById('testHall').addEventListener('click', () => {
+  BOOTHS.forEach(b => { state.seen.add(b.code); setBoothDim(b, false); });
+  for (let j = 0; j < FOG.nz; j++) for (let i = 0; i < FOG.nx; i++) if (inPoly(cellX(i), cellZ(j))) fogData[(j * FOG.nx + i) * 4 + 3] = 0;
+  fogTex.needsUpdate = true; hide('settingsOverlay'); renderMissions(); setStatus(); checkHall();
+});
+
+/* ---------- Live sync: booth layout, Organizer announcements, roles ----------
+   In a Claude artifact: the artifact's shared `db` (only owner/editors write, everyone reads, live).
+   Standalone hosting: localStorage + BroadcastChannel (tabs of one browser) — swap for a real backend later. */
+const BASE = {}, BY_CODE = {};
+BOOTHS.forEach(b => { BASE[b.code] = { cx: b.cx, cz: b.cz, w: b.w, d: b.d, rot: b.rot }; BY_CODE[b.code] = b; });
+const r3 = n => Math.round(n * 1000) / 1000;
+const shapeOf = b => ({ cx: r3(b.cx), cz: r3(b.cz), w: r3(b.w), d: r3(b.d), rot: Math.round(b.rot * 1e4) / 1e4 });
+const sameShape = (a, t) => Math.abs(a.cx - t.cx) < 0.01 && Math.abs(a.cz - t.cz) < 0.01 && Math.abs(a.w - t.w) < 0.01 && Math.abs(a.d - t.d) < 0.01 && Math.abs(a.rot - t.rot) < 0.001;
+const ROLE_DEFS = {
+  visitor: { name: 'Visitor', start: 'Entrance Gate, Main Lobby', code: false },
+  media:   { name: 'Media', start: 'Hall B (peta menyusul)', code: true, prefix: 'MED' },
+  kol:     { name: 'KOL', start: 'Hall B (peta menyusul)', code: true, prefix: 'KOL' },
+  driver:  { name: 'Driver', start: 'Shuttle (dashboard menyusul)', code: true, prefix: 'DRV' }
+};
+const Sync = {
+  mode: 'local', ready: false, db: null, canOrganize: false, layoutLoaded: false, loadTimer: 0, stale: false,
+  layout: { v: 0, booths: {} }, announce: null,
+  roles: { active: { visitor: true, media: true, kol: true, driver: true }, hashes: {} },
+  codes: {}, bc: null
+};
+function cleanLayout(d) {
+  const out = { v: 0, booths: {}, at: 0 }; if (!d || typeof d !== 'object') return out;
+  out.v = Number.isFinite(+d.v) ? +d.v : 0; out.at = Number.isFinite(+d.at) ? +d.at : 0;
+  const src = d.booths && typeof d.booths === 'object' ? d.booths : {};
+  Object.keys(src).forEach(code => { const t = src[code]; if (!BY_CODE[code] || !t) return;
+    const n = ['cx', 'cz', 'w', 'd', 'rot'].map(k => +t[k]); if (n.some(v => !Number.isFinite(v))) return;
+    out.booths[code] = { cx: n[0], cz: n[1], w: Math.min(30, Math.max(1, n[2])), d: Math.min(30, Math.max(1, n[3])), rot: n[4] }; });
+  return out;
+}
+function cleanRoles(d) {
+  const out = { active: { visitor: true, media: true, kol: true, driver: true }, hashes: {} }; if (!d || typeof d !== 'object') return out;
+  Object.keys(ROLE_DEFS).forEach(k => { if (d.active && typeof d.active[k] === 'boolean') out.active[k] = d.active[k]; if (d.hashes && typeof d.hashes[k] === 'string') out.hashes[k] = d.hashes[k]; });
+  return out;
+}
+async function hashCode(code) {
+  const s = 'tujuway:' + code.trim().toUpperCase();
+  try { const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  catch (e) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return 'f' + (h >>> 0).toString(16); }
+}
+function newCode(prefix) { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint8Array(4); crypto.getRandomValues(r); return prefix + '-' + [...r].map(x => A[x % A.length]).join(''); }
+const errText = e => (e && e.code === 'invalid_argument') ? 'akses ditolak (hanya pemilik/editor)' : (e && e.code) || 'koneksi bermasalah';
+async function syncWrite(name, data) {
+  if (Sync.mode === 'cloud') return Sync.db.doc('tujuway/' + name).set(data);
+  store.set('sync.' + name, data); try { Sync.bc && Sync.bc.postMessage({ name, data }); } catch (e) {}
+}
+async function writeCodes(codes) {
+  if (Sync.mode === 'cloud') return Sync.db.doc('tujuway/private/codes/current').set({ codes });
+  store.set('sync.codes', codes);
+}
+async function loadCodes() {
+  if (Sync.mode === 'cloud') { try { const s = await Sync.db.doc('tujuway/private/codes/current').get(); Sync.codes = (s.exists && s.data().codes) || {}; } catch (e) { Sync.codes = {}; } }
+  else Sync.codes = store.get('sync.codes', {}) || {};
+}
+function receive(name, data, live) {
+  if (name === 'layout') onLayout(cleanLayout(data), live);
+  else if (name === 'announce') onAnnounce(data);
+  else if (name === 'roles') { Sync.roles = cleanRoles(data); renderRoleCards(); if (role === 'organizer') renderRoleList(); }
+}
+function startLocalSync() {
+  Sync.mode = 'local'; Sync.canOrganize = true; Sync.ready = true;
+  ['layout', 'announce', 'roles'].forEach(n => receive(n, store.get('sync.' + n, null), false));
+  try { Sync.bc = new BroadcastChannel('tujuway-sync'); Sync.bc.onmessage = e => e.data && receive(e.data.name, e.data.data, true); } catch (e) {}
+  window.addEventListener('storage', e => { if (e.key && e.key.startsWith('tujuway.sync.') && !Sync.bc) { try { receive(e.key.slice(13), JSON.parse(e.newValue), true); } catch (x) {} } });
+  afterSyncReady();
+}
+async function initSync() {
+  const host = window.claude && typeof window.claude.use === 'function' ? window.claude : null;
+  if (!host) { startLocalSync(); return; }
+  let db = null, user = null;
+  try { [db, user] = await Promise.all([host.use('db'), host.use('user')]); } catch (e) {}
+  if (!db) { startLocalSync(); return; }
+  Sync.mode = 'cloud'; Sync.db = db;
+  Sync.canOrganize = user ? !!(await user.canEdit()) : false;
+  Sync.ready = true;
+  Sync.loadTimer = setTimeout(() => { Sync.stale = true; renderSyncState(); }, 10000);
+  ['layout', 'announce', 'roles'].forEach(n => {
+    db.doc('tujuway/' + n).onSnapshot(s => {
+      if (n === 'layout' && !s.metadata.fromCache) { clearTimeout(Sync.loadTimer); Sync.stale = false; }
+      receive(n, s.exists ? s.data() : null, Sync.layoutLoaded);
+    }, () => { clearTimeout(Sync.loadTimer); Sync.stale = true; renderSyncState(); });
+  });
+  afterSyncReady();
+}
+function afterSyncReady() { renderRoleCards(); renderSyncState(); }
+function renderSyncState() {
+  const live = Sync.mode === 'cloud';
+  const t = !Sync.ready ? 'Memeriksa koneksi…' : (live ? (Sync.stale ? 'Data live belum bisa dimuat; memakai versi terakhir' : `Live · tersinkron ke semua Visitor · layout v${Sync.layout.v}`) : `Demo lokal · sinkron antar-tab di browser ini · layout v${Sync.layout.v}`);
+  const el = document.getElementById('syncState'); el.textContent = t; el.classList.toggle('warn', !live || Sync.stale);
+  document.getElementById('syncInfo').textContent = 'Sinkron: ' + t;
+  document.getElementById('syncNote').textContent = live ? '' : 'Mode demo lokal: perubahan Organizer tersinkron ke tab lain di browser yang sama. Versi event memakai server realtime.';
+}
+
+/* Visitor side: apply a new layout without interrupting the visitor */
+function rebuildBoothGeo(b) {
+  b.mesh.geometry.dispose(); b.mesh.geometry = new THREE.BoxGeometry(b.w, BOOTH_H, b.d);
+  if (b.front.map) b.front.map.dispose(); b.front.map = frontTexture(b.code, b.frontBrand, b.w, GROUP_COLOR[b.code[2]]); b.front.needsUpdate = true;
+  b.ring.geometry.dispose(); b.ring.geometry = new THREE.PlaneGeometry(b.w + 1.1, b.d + 1.1);
+  if (b.sel) buildSel(b);
+}
+function setBoothShape(b, t, animate) {
+  const sized = Math.abs(b.w - t.w) > 0.01 || Math.abs(b.d - t.d) > 0.01;
+  const from = { x: b.group.position.x, z: b.group.position.z, rot: b.group.rotation.y };
+  b.cx = t.cx; b.cz = t.cz; b.w = t.w; b.d = t.d; b.rot = t.rot;
+  if (sized) rebuildBoothGeo(b);
+  if (animate) b.anim = { from, t: 0 }; else { b.anim = null; b.group.position.set(b.cx, 0, b.cz); b.group.rotation.y = b.rot; }
+}
+function applyLayout(booths, animate) {
+  let n = 0;
+  BOOTHS.forEach(b => { const t = booths[b.code] || BASE[b.code]; if (!sameShape(b, t)) { setBoothShape(b, t, animate); n++; } });
+  if (n) afterLayoutChange();
+  return n;
+}
+function afterLayoutChange() {
+  buildWalkGrid();
+  if (boothGuide) { boothGuide.goal = approachPoint(boothGuide.b); pathTimer = 0; }
+  if (hallDone) pathTimer = 0;
+  if (ovalBooth) showOval(ovalBooth);
+  if (state.mode === 'sim' && !free(state.pos.x, state.pos.z)) { const c = nearestWalk(state.pos.x, state.pos.z); if (c >= 0) { state.pos.x = cellX(c % GRID.nx); state.pos.z = cellZ((c / GRID.nx) | 0); } }
+  lastNearKey = '#';
+}
+function onLayout(data, live) {
+  const first = !Sync.layoutLoaded; Sync.layoutLoaded = true;
+  if (!first && data.v === Sync.layout.v) { renderSyncState(); return; }
+  Sync.layout = data;
+  if (role === 'organizer' && org.dirtyCount() > 0) { org.pendingRemote = true; toast('Ada versi layout baru dari Organizer lain. Batalkan perubahanmu untuk memuatnya.', 5000); renderOrg(); renderSyncState(); return; }
+  const n = applyLayout(data.booths, !first && role !== 'organizer');
+  if (!first && n && live && role !== 'organizer' && state.started) toast(`Organizer memperbarui posisi ${n} booth`, 3500);
+  if (role === 'organizer') { validateAll(); renderOrg(); }
+  renderSyncState();
+}
+let annDismissed = '';
+function onAnnounce(data) {
+  Sync.announce = data && typeof data.text === 'string' && data.text.trim() ? { id: String(data.id || ''), text: data.text.slice(0, 140), booth: BY_CODE[data.booth] ? data.booth : null } : null;
+  renderAnnounce(); if (role === 'organizer') renderAnnNow();
+}
+function renderAnnounce() {
+  const a = Sync.announce, el = document.getElementById('announce');
+  if (!a || role === 'organizer' || !state.started || a.id === annDismissed) { el.hidden = true; return; }
+  document.getElementById('annText').textContent = a.text;
+  const go = document.getElementById('annGo'); go.hidden = !a.booth;
+  if (a.booth) go.textContent = 'Tunjukkan jalan ke ' + BY_CODE[a.booth].brands[0];
+  el.hidden = false;
+}
+document.getElementById('annClose').addEventListener('click', () => { annDismissed = Sync.announce ? Sync.announce.id : ''; renderAnnounce(); });
+document.getElementById('annGo').addEventListener('click', () => { const a = Sync.announce; if (!a || !a.booth) return; const b = BY_CODE[a.booth]; annDismissed = a.id; renderAnnounce(); focusBooth(b, b.brands[0]); });
+
+/* Roles & start screen */
+let role = null, pendingRole = store.get('role', 'visitor');
+const unlocked = store.get('unlocked', {}) || {};
+const isUnlocked = k => !!(Sync.roles.hashes[k] && unlocked[k] === Sync.roles.hashes[k]);
+function renderRoleCards() {
+  const wrap = document.getElementById('roleCards'); wrap.textContent = '';
+  if (pendingRole === 'organizer' && Sync.ready && !Sync.canOrganize) pendingRole = 'visitor';
+  if (ROLE_DEFS[pendingRole] && ROLE_DEFS[pendingRole].code && !isUnlocked(pendingRole) && pendingRole !== 'visitor') { /* keep selection to show the code box */ }
+  const cards = [['visitor'], ['organizer'], ['media'], ['kol'], ['driver']];
+  cards.forEach(([k]) => {
+    const b = document.createElement('button'); b.className = 'role' + (pendingRole === k ? ' on' : ''); b.type = 'button';
+    const nm = document.createElement('b'); const sm = document.createElement('small');
+    let sub = '', disabled = false, tag = '';
+    if (k === 'organizer') { nm.textContent = 'Organizer'; sub = !Sync.ready ? 'Memeriksa akses…' : Sync.canOrganize ? 'Atur booth, arahan, dan role' : 'Khusus pemilik atau editor'; disabled = !Sync.ready || !Sync.canOrganize; }
+    else { const d = ROLE_DEFS[k]; nm.textContent = d.name; const active = Sync.roles.active[k];
+      if (!active) { sub = 'Ditutup Organizer'; disabled = true; }
+      else if (!d.code) sub = 'Mulai di ' + d.start;
+      else if (isUnlocked(k)) { sub = 'Mulai di ' + d.start; tag = 'kode ✓'; }
+      else { sub = Sync.roles.hashes[k] ? 'Butuh kode akses' : 'Belum dibuka Organizer'; tag = 'kode'; if (!Sync.roles.hashes[k]) disabled = true; }
+      if (k === 'driver') tag = tag ? tag + ' · segera' : 'segera'; }
+    sm.textContent = sub; b.append(nm, sm);
+    if (tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; b.prepend(t); }
+    b.disabled = disabled; b.addEventListener('click', () => { pendingRole = k; store.set('role', k); renderRoleCards(); });
+    wrap.appendChild(b);
+  });
+  // fields for the selected role
+  const needCode = ROLE_DEFS[pendingRole] && ROLE_DEFS[pendingRole].code && !isUnlocked(pendingRole);
+  document.getElementById('codeBox').hidden = !needCode;
+  document.getElementById('orgFields').hidden = pendingRole !== 'organizer';
+  document.getElementById('driverFields').hidden = !(pendingRole === 'driver' && !needCode);
+  document.getElementById('visitorFields').hidden = needCode || pendingRole === 'organizer' || pendingRole === 'driver';
+  const intro = document.getElementById('roleIntro');
+  if (pendingRole === 'media' || pendingRole === 'kol') intro.textContent = `Role ${ROLE_DEFS[pendingRole].name}: titik mulaimu di Hall B. Peta Hall B dibuat di tahap berikutnya, jadi uji coba ini dimulai dari Entrance Gate Main Lobby dengan badge ${ROLE_DEFS[pendingRole].name}.`;
+  else intro.innerHTML = 'Mulai dari <b>Entrance Gate</b> Main Lobby, JCC Senayan. Booth di sekitarmu menyala saat kamu mendekat, termasuk 2 booth atau lebih sekaligus. Area yang belum dilewati tetap gelap.';
+}
+document.getElementById('codeBtn').addEventListener('click', redeemCode);
+document.getElementById('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') redeemCode(); });
+async function redeemCode() {
+  const inp = document.getElementById('codeInput'), msg = document.getElementById('codeMsg'), v = inp.value.trim();
+  if (!v) { msg.className = 'msg bad'; msg.textContent = 'Isi kode akses dulu.'; return; }
+  const h = await hashCode(v);
+  const k = Object.keys(ROLE_DEFS).find(r => Sync.roles.hashes[r] === h);
+  if (!k) { msg.className = 'msg bad'; msg.textContent = 'Kode tidak dikenali. Cek lagi huruf dan angkanya, atau minta kode baru ke Organizer.'; return; }
+  if (!Sync.roles.active[k]) { msg.className = 'msg bad'; msg.textContent = `Role ${ROLE_DEFS[k].name} sedang ditutup Organizer.`; return; }
+  unlocked[k] = h; store.set('unlocked', unlocked); pendingRole = k; store.set('role', k); inp.value = '';
+  msg.className = 'msg ok'; msg.textContent = `Kode diterima: role ${ROLE_DEFS[k].name}.`; renderRoleCards();
+}
+document.getElementById('switchRole').addEventListener('click', () => { hide('settingsOverlay'); renderRoleCards(); show('startOverlay'); });
+
+/* Organizer dashboard */
+const org = { sel: null, drag: null, pan: null, cam: { x: X(745), z: Z(660) }, invalid: new Map(), pendingRemote: false, busy: false, savedViewH: viewH, confirmExit: false };
+org.dirtyCount = () => BOOTHS.filter(b => !sameShape(b, Sync.layout.booths[b.code] || BASE[b.code])).length;
+const selOk = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: .95, depthWrite: false });
+const selBad = new THREE.MeshBasicMaterial({ color: 0xff4d5e, transparent: true, opacity: .95, depthWrite: false });
+function buildSel(b) {
+  if (b.sel) { b.group.remove(b.sel); b.sel.geometry.dispose(); }
+  const w = b.w / 2 + 0.75, d = b.d / 2 + 0.75, sh = new THREE.Shape(), hole = new THREE.Path();
+  sh.moveTo(-w, -d); sh.lineTo(w, -d); sh.lineTo(w, d); sh.lineTo(-w, d); sh.closePath();
+  hole.moveTo(-w + .32, -d + .32); hole.lineTo(-w + .32, d - .32); hole.lineTo(w - .32, d - .32); hole.lineTo(w - .32, -d + .32); hole.closePath(); sh.holes.push(hole);
+  const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2);
+  b.sel = new THREE.Mesh(g, org.invalid.has(b.code) ? selBad : selOk); b.sel.position.y = 0.12; b.sel.renderOrder = 8; b.group.add(b.sel);
+}
+function select(b) {
+  if (org.sel && org.sel.sel) { org.sel.group.remove(org.sel.sel); org.sel.sel.geometry.dispose(); org.sel.sel = null; }
+  org.sel = b || null; if (b) buildSel(b); renderSel();
+}
+function corners(s) { const c = Math.cos(s.rot), sn = Math.sin(s.rot), hw = s.w / 2, hd = s.d / 2; return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([lx, lz]) => [s.cx + c * lx + sn * lz, s.cz - sn * lx + c * lz]); }
+function obbOverlap(a, b) {
+  const A = corners(a), B = corners(b);
+  for (const P of [A, B]) for (let i = 0; i < 4; i++) {
+    const p = P[i], q = P[(i + 1) % 4], ax = -(q[1] - p[1]), az = q[0] - p[0], L = Math.hypot(ax, az) || 1;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    A.forEach(v => { const t = (v[0] * ax + v[1] * az) / L; a0 = Math.min(a0, t); a1 = Math.max(a1, t); });
+    B.forEach(v => { const t = (v[0] * ax + v[1] * az) / L; b0 = Math.min(b0, t); b1 = Math.max(b1, t); });
+    if (a1 <= b0 + 0.05 || b1 <= a0 + 0.05) return false;
+  }
+  return true;
+}
+function boothProblem(b) {
+  if (corners(b).some(([x, z]) => !inPoly(x, z))) return 'Keluar dari area Main Lobby';
+  for (const o of SOLIDS) { if (o === b) continue; if (obbOverlap(b, o)) return o.code ? `Menabrak booth ${o.code}` : 'Menabrak dinding/fasilitas'; }
+  return null;
+}
+function validateAll() {
+  org.invalid.clear(); BOOTHS.forEach(b => { const p = boothProblem(b); if (p) org.invalid.set(b.code, p); });
+  if (org.sel && org.sel.sel) org.sel.sel.material = org.invalid.has(org.sel.code) ? selBad : selOk;
+}
+const fmtM = n => (Math.round(n * 10) / 10).toString().replace('.', ',').replace('-', '−');
+function renderSel() {
+  const c = document.getElementById('selCard'); c.textContent = '';
+  const b = org.sel; ['tRot90', 'tRotL', 'tRotR', 'tSwap', 'tReset', 'tDeselect'].forEach(id => document.getElementById(id).disabled = !b);
+  if (!b) { const s = document.createElement('span'); s.className = 'msg'; s.textContent = 'Belum ada booth dipilih.'; c.appendChild(s); return; }
+  const t = document.createElement('b'); t.textContent = brandLine(b, 2);
+  const deg = Math.round(((-b.rot * 180 / Math.PI) % 360 + 360) % 360);
+  const m = document.createElement('div'); m.className = 'meta'; m.textContent = `${b.code} · X ${fmtM(b.cx)} m · Y ${fmtM(-b.cz)} m · ${fmtM(b.w)} × ${fmtM(b.d)} m · ${deg}°`;
+  c.append(t, m);
+  const changed = !sameShape(b, Sync.layout.booths[b.code] || BASE[b.code]);
+  if (changed) { const s = document.createElement('div'); s.className = 'meta'; s.style.color = 'var(--sun)'; s.textContent = 'Diubah, belum dipublikasikan'; c.appendChild(s); }
+  const p = org.invalid.get(b.code); if (p) { const s = document.createElement('div'); s.className = 'prob'; s.textContent = p; c.appendChild(s); }
+}
+function renderOrg() {
+  const n = org.dirtyCount(), bad = org.invalid.size, el = document.getElementById('dirtyInfo'); el.textContent = '';
+  if (n) { const b = document.createElement('b'); b.textContent = `${n} booth diubah`; el.append(b, ' belum dipublikasikan.'); } else el.textContent = 'Tidak ada perubahan. Layout sama dengan yang dilihat Visitor.';
+  if (bad) el.append(` ${bad} booth bertabrakan atau keluar area.`);
+  if (org.pendingRemote) el.append(' Ada versi baru dari Organizer lain.');
+  const pub = document.getElementById('publishBtn'); pub.disabled = org.busy || !n || bad > 0; pub.textContent = org.busy ? 'Mempublikasikan…' : 'Publikasikan ke Visitor';
+  document.getElementById('discardBtn').disabled = !n && !org.pendingRemote;
+  renderSel();
+}
+function touched(b) { b.group.position.set(b.cx, 0, b.cz); b.group.rotation.y = b.rot; validateAll(); renderOrg(); }
+function rotateSel(deg) { const b = org.sel; if (!b) return; b.rot = Math.round((b.rot - deg * Math.PI / 180) * 1e4) / 1e4; b.anim = null; touched(b); }
+document.getElementById('tRot90').addEventListener('click', () => rotateSel(90));
+document.getElementById('tRotL').addEventListener('click', () => rotateSel(-15));
+document.getElementById('tRotR').addEventListener('click', () => rotateSel(15));
+document.getElementById('tSwap').addEventListener('click', () => { const b = org.sel; if (!b) return; [b.w, b.d] = [b.d, b.w]; rebuildBoothGeo(b); touched(b); });
+document.getElementById('tReset').addEventListener('click', () => { const b = org.sel; if (!b) return; setBoothShape(b, BASE[b.code], false); touched(b); });
+document.getElementById('tDeselect').addEventListener('click', () => select(null));
+document.getElementById('publishBtn').addEventListener('click', async () => {
+  validateAll(); if (org.invalid.size) { toast(`${org.invalid.size} booth masih bertabrakan atau keluar area`); renderOrg(); return; }
+  const booths = {}; BOOTHS.forEach(b => { if (!sameShape(b, BASE[b.code])) booths[b.code] = shapeOf(b); });
+  const doc = { v: (Sync.layout.v || 0) + 1, booths, at: Date.now() };
+  org.busy = true; renderOrg();
+  try { await syncWrite('layout', doc); Sync.layout = cleanLayout(doc); org.pendingRemote = false; buildWalkGrid(); toast(`Layout v${doc.v} dipublikasikan ke semua Visitor`); }
+  catch (e) { toast('Gagal mempublikasikan: ' + errText(e), 5000); }
+  finally { org.busy = false; renderOrg(); renderSyncState(); }
+});
+document.getElementById('discardBtn').addEventListener('click', () => { applyLayout(Sync.layout.booths, false); org.pendingRemote = false; validateAll(); renderOrg(); toast('Perubahan dibatalkan'); });
+document.querySelectorAll('#orgDash .tabs button').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('#orgDash .tabs button').forEach(x => x.classList.toggle('on', x === t));
+  document.querySelectorAll('#orgDash [data-panel]').forEach(p => p.hidden = p.dataset.panel !== t.dataset.tab);
+  if (t.dataset.tab === 'role') renderRoleList(); if (t.dataset.tab === 'arahan') renderAnnNow();
+}));
+// Announcements
+{ const sel = document.getElementById('annBooth'); BOOTHS.slice().sort((a, b) => a.brands[0].localeCompare(b.brands[0])).forEach(b => { const o = document.createElement('option'); o.value = b.code; o.textContent = `${b.brands[0]} (${b.code})`; sel.appendChild(o); }); }
+function renderAnnNow() {
+  const el = document.getElementById('annNow'), a = Sync.announce; el.textContent = '';
+  if (!a) { el.textContent = 'Belum ada pengarahan.'; document.getElementById('annClear').disabled = true; return; }
+  document.getElementById('annClear').disabled = false;
+  const p = document.createElement('div'); p.textContent = a.text; el.appendChild(p);
+  if (a.booth) { const s = document.createElement('div'); s.className = 'msg'; s.textContent = 'Tujuan: ' + BY_CODE[a.booth].brands[0] + ' (' + a.booth + ')'; el.appendChild(s); }
+}
+document.getElementById('annSend').addEventListener('click', async () => {
+  const text = document.getElementById('annInput').value.trim().slice(0, 140); if (!text) { toast('Tulis pesan pengarahan dulu'); return; }
+  const doc = { id: Date.now().toString(36), text, booth: document.getElementById('annBooth').value || null, at: Date.now() };
+  try { await syncWrite('announce', doc); onAnnounce(doc); document.getElementById('annInput').value = ''; toast('Pengarahan terkirim ke semua Visitor'); } catch (e) { toast('Gagal mengirim: ' + errText(e), 5000); }
+});
+document.getElementById('annClear').addEventListener('click', async () => {
+  try { await syncWrite('announce', { id: Date.now().toString(36), text: '', booth: null, at: Date.now() }); onAnnounce(null); toast('Pengarahan dihapus'); } catch (e) { toast('Gagal menghapus: ' + errText(e), 5000); }
+});
+// Roles
+function renderRoleList() {
+  const wrap = document.getElementById('roleList'); wrap.textContent = '';
+  Object.entries(ROLE_DEFS).forEach(([k, d]) => {
+    const row = document.createElement('div'); row.className = 'roleRow';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = d.name;
+    const tg = document.createElement('button'); tg.className = 'pill' + (Sync.roles.active[k] ? ' on' : ''); tg.textContent = Sync.roles.active[k] ? 'Aktif' : 'Ditutup';
+    tg.addEventListener('click', () => saveRoles({ active: { ...Sync.roles.active, [k]: !Sync.roles.active[k] } }));
+    const st = document.createElement('span'); st.className = 'st'; st.textContent = 'Titik mulai: ' + d.start + (k === 'driver' ? ' · mengatur shuttle' : '');
+    row.append(nm, tg, st);
+    if (d.code) {
+      const c = document.createElement('div'); c.className = 'code';
+      const code = Sync.codes[k] && Sync.roles.hashes[k] ? Sync.codes[k] : '';
+      if (code) { const cd = document.createElement('code'); cd.textContent = code; c.appendChild(cd); }
+      else { const s = document.createElement('span'); s.className = 'msg'; s.style.margin = '0'; s.textContent = 'Belum ada kode akses'; c.appendChild(s); }
+      const nb = document.createElement('button'); nb.className = 'mini'; nb.textContent = code ? 'Buat kode baru' : 'Buat kode';
+      nb.addEventListener('click', async () => { const nc = newCode(d.prefix); const h = await hashCode(nc); const codes = { ...Sync.codes, [k]: nc };
+        try { await writeCodes(codes); Sync.codes = codes; await saveRoles({ hashes: { ...Sync.roles.hashes, [k]: h } }); toast(`Kode ${d.name} baru: ${nc}. Kode lama tidak berlaku lagi.`, 5000); } catch (e) { toast('Gagal membuat kode: ' + errText(e), 5000); } });
+      c.appendChild(nb);
+      if (code) { const cp = document.createElement('button'); cp.className = 'mini'; cp.textContent = 'Salin';
+        cp.addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(code).then(() => toast('Kode disalin'), () => toast('Salin manual: ' + code)); }); c.appendChild(cp); }
+      row.appendChild(c);
+    }
+    wrap.appendChild(row);
+  });
+}
+async function saveRoles(patch) {
+  const next = { active: { ...Sync.roles.active, ...(patch.active || {}) }, hashes: { ...Sync.roles.hashes, ...(patch.hashes || {}) }, at: Date.now() };
+  try { await syncWrite('roles', next); Sync.roles = cleanRoles(next); renderRoleList(); renderRoleCards(); } catch (e) { toast('Gagal menyimpan role: ' + errText(e), 5000); }
+}
+// Enter / leave the dashboard
+async function enterOrganizer() {
+  role = 'organizer'; hide('startOverlay'); document.body.classList.add('org');
+  if (focus) endFocus(); if (boothGuide) stopBoothGuide();
+  state.started = false; state.near = []; lastNearKey = '#';
+  [hero, heroShadow, accRing, accFill, heroLabel].forEach(o => o.visible = false); fogMesh.visible = false;
+  BOOTHS.forEach(b => setBoothDim(b, false));
+  org.savedViewH = viewH; viewH = 36; resize(); org.confirmExit = false; document.getElementById('orgExit').textContent = 'Keluar';
+  document.getElementById('orgDash').hidden = false; document.getElementById('announce').hidden = true;
+  validateAll(); renderOrg(); renderAnnNow(); await loadCodes(); renderRoleList(); renderSyncState();
+}
+function exitOrganizer() {
+  if (org.dirtyCount() && !org.confirmExit) { org.confirmExit = true; document.getElementById('orgExit').textContent = 'Klik lagi: buang perubahan'; setTimeout(() => { org.confirmExit = false; document.getElementById('orgExit').textContent = 'Keluar'; }, 4000); return; }
+  applyLayout(Sync.layout.booths, false); select(null); org.drag = org.pan = null;
+  role = null; document.body.classList.remove('org'); document.getElementById('orgDash').hidden = true;
+  [hero, heroShadow, accRing, accFill, heroLabel].forEach(o => o.visible = true); fogMesh.visible = true;
+  BOOTHS.forEach(b => { setBoothDim(b, !state.seen.has(b.code)); b.side.emissive.setRGB(0, 0, 0); b.top.emissive.setRGB(0, 0, 0); });
+  viewH = org.savedViewH; resize(); pendingRole = 'visitor'; renderRoleCards(); show('startOverlay');
+}
+document.getElementById('startOrg').addEventListener('click', () => { if (Sync.canOrganize) enterOrganizer(); });
+document.getElementById('orgExit').addEventListener('click', exitOrganizer);
+// Pointer + keyboard editing (only while role === 'organizer')
+function groundAt(e) { ndc.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const v = new THREE.Vector3(); return ray.ray.intersectPlane(ground, v) ? v : null; }
+function boothAt(e) { ndc.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(BOOTHS.map(b => b.mesh), false); return h.length ? h[0].object.userData.b : null; }
+function orgPointerDown(e) {
+  if (pointers.size > 1) { org.drag = org.pan = null; return; }
+  const b = boothAt(e), g = groundAt(e);
+  if (b && g) { if (org.sel !== b) select(b); org.drag = { b, ox: g.x - b.cx, oz: g.z - b.cz, moved: false }; }
+  else org.pan = { x: e.clientX, y: e.clientY, cx: org.cam.x, cz: org.cam.z };
+}
+function orgPointerMove(e) {
+  if (pointers.size > 1) { org.drag = org.pan = null; return; }
+  if (org.drag) {
+    const g = groundAt(e); if (!g) return; const snap = document.getElementById('snap').checked;
+    let nx = g.x - org.drag.ox, nz = g.z - org.drag.oz; if (snap) { nx = Math.round(nx * 2) / 2; nz = Math.round(nz * 2) / 2; }
+    const b = org.drag.b; if (Math.abs(nx - b.cx) < 0.001 && Math.abs(nz - b.cz) < 0.001) return;
+    b.cx = nx; b.cz = nz; b.anim = null; org.drag.moved = true; touched(b);
+  } else if (org.pan) {
+    const kx = (camera.right - camera.left) / window.innerWidth, ky = (camera.top - camera.bottom) / window.innerHeight * 1.32;
+    org.cam.x = org.pan.cx - (e.clientX - org.pan.x) * kx; org.cam.z = org.pan.cz - (e.clientY - org.pan.y) * ky;
+  }
+}
+function orgPointerUp() { org.drag = null; org.pan = null; }
+window.addEventListener('keydown', e => {
+  if (role !== 'organizer' || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+  const b = org.sel; if (e.key === 'Escape') { select(null); return; } if (!b) return;
+  const step = e.shiftKey ? 0.1 : 0.5;
+  if (e.key === 'r' || e.key === 'R') rotateSel(90);
+  else if (e.key === 'q' || e.key === 'Q') rotateSel(-15);
+  else if (e.key === 'e' || e.key === 'E') rotateSel(15);
+  else if (e.key === 'h' || e.key === 'H') { [b.w, b.d] = [b.d, b.w]; rebuildBoothGeo(b); touched(b); }
+  else if (e.key.startsWith('Arrow')) { e.preventDefault(); if (e.key === 'ArrowLeft') b.cx -= step; if (e.key === 'ArrowRight') b.cx += step; if (e.key === 'ArrowUp') b.cz -= step; if (e.key === 'ArrowDown') b.cz += step; b.anim = null; touched(b); }
+});
+
+/* ---------- Main loop ---------- */
+const tmpV = new THREE.Vector3();
+function step(dt, t) {
+  // movement
+  let vx = 0, vz = 0;
+  if (state.mode === 'sim' && state.started && !focus) {
+    if (keys.has('ArrowUp') || keys.has('KeyW')) vz -= 1; if (keys.has('ArrowDown') || keys.has('KeyS')) vz += 1;
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) vx -= 1; if (keys.has('ArrowRight') || keys.has('KeyD')) vx += 1;
+    if (joyVec) { vx = joyVec.x; vz = joyVec.z; }
+    if (!vx && !vz && state.target) { const dx = state.target.x - state.pos.x, dz = state.target.z - state.pos.z, l = Math.hypot(dx, dz); if (l < 0.15) state.target = null; else { vx = dx / l; vz = dz / l; } }
+    const l = Math.hypot(vx, vz); if (l > 1) { vx /= l; vz /= l; }
+    const sp = 3.2 * dt, nx = state.pos.x + vx * sp, nz = state.pos.z + vz * sp;
+    let moved = false;
+    if (free(nx, state.pos.z)) { state.pos.x = nx; moved = true; }
+    if (free(state.pos.x, nz)) { state.pos.z = nz; moved = true; }
+    if (!moved && state.target) state.target = null;
+  } else if (state.mode === 'gps' && state.gps.smooth && state.cal.a) {
+    const L = gpsToLocal(state.gps.smooth); const dx = L.x - state.pos.x, dz = L.z - state.pos.z, l = Math.hypot(dx, dz);
+    if (l > 0.05) { const m = Math.min(l, Math.max(1.6, l * 2) * dt); vx = dx / l; vz = dz / l; state.pos.x += vx * m; state.pos.z += vz * m; }
+    if (l < 0.3) { vx = vz = 0; }
+  }
+  state.moving = Math.hypot(vx, vz) > 0.05;
+  if (state.moving) state.heading = Math.atan2(vx, vz);
+  // hero
+  hero.position.set(state.pos.x, state.moving ? Math.abs(Math.sin(t * 11)) * 0.12 : Math.sin(t * 2.2) * 0.03, state.pos.z);
+  hero.rotation.y += ((state.heading - hero.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 10);
+  footL.position.z = state.moving ? 0.05 + Math.sin(t * 11) * 0.14 : 0.05; footR.position.z = state.moving ? 0.05 - Math.sin(t * 11) * 0.14 : 0.05;
+  heroShadow.position.set(state.pos.x, 0.06, state.pos.z);
+  heroLabel.position.set(state.pos.x, 3.5, state.pos.z);
+  const acc = state.mode === 'gps' && state.gps.acc ? Math.min(30, Math.max(1.5, state.gps.acc)) : state.radius;
+  accRing.position.set(state.pos.x, 0.07, state.pos.z); accRing.scale.setScalar(acc); accFill.position.copy(accRing.position); accFill.position.y = 0.065; accFill.scale.setScalar(acc);
+  accRing.material.color.set(state.mode === 'gps' ? 0x4fdcbc : 0xff5fa8); accFill.material.color.copy(accRing.material.color);
+  // proximity
+  if (state.started && (state.mode === 'sim' || state.cal.a)) {
+    revealAround(state.pos.x, state.pos.z, state.radius + 2);
+    const near = [];
+    BOOTHS.forEach(b => { const d = edgeDist(b, state.pos.x, state.pos.z); if (d <= state.radius) near.push({ b, d }); });
+    near.sort((a, b) => a.d - b.d);
+    near.forEach(({ b }) => { if (!state.seen.has(b.code)) { state.seen.add(b.code); setBoothDim(b, false); } });
+    if (near.length > state.maxSimul) state.maxSimul = near.length;
+    const before = state.near.map(n => n.b.code).join();
+    state.near = near;
+    if (!state.foundToilet && STRUCTS.some(s => s.toilet && edgeDist(Object.assign(s, { rot: s.rot || 0 }), state.pos.x, state.pos.z) < state.radius)) { state.foundToilet = true; renderMissions(); }
+    if (before !== near.map(n => n.b.code).join()) { renderMissions(); setStatus(); }
+    renderCards();
+    checkHall();
+  }
+  const isOrg = role === 'organizer';
+  if (!isOrg) updateGuide(dt, t); else { exitRing.visible = false; if (CHEVS[0].visible) CHEVS.forEach(c => c.visible = false); }
+  // booth animation
+  const nearSet = new Set(state.near.map(n => n.b));
+  BOOTHS.forEach(b => {
+    if (b.anim) { // smooth move when the Organizer publishes a new layout
+      b.anim.t = Math.min(1, b.anim.t + dt / 0.9); const e = b.anim.t < .5 ? 2 * b.anim.t * b.anim.t : 1 - Math.pow(-2 * b.anim.t + 2, 2) / 2;
+      const f = b.anim.from; let dr = b.rot - f.rot; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+      b.group.position.set(f.x + (b.cx - f.x) * e, 0, f.z + (b.cz - f.z) * e); b.group.rotation.y = f.rot + dr * e;
+      if (b.anim.t >= 1) { b.anim = null; b.group.rotation.y = b.rot; }
+    }
+    if (isOrg) {
+      const bad = org.invalid.has(b.code), pulse = 0.25 + 0.15 * Math.sin(t * 6);
+      b.mesh.position.y = BOOTH_H / 2; b.ring.material.opacity = 0;
+      b.side.emissive.setRGB(bad ? pulse : 0, 0, 0); b.top.emissive.setRGB(bad ? pulse : 0, 0, 0);
+      b.label.visible = true; b.label.material.opacity = org.sel === b ? 1 : 0.85; b.label.renderOrder = org.sel === b ? 12 : 10;
+      b.label.scale.copy(b.label.userData.base).multiplyScalar(org.sel === b ? 1 : 0.6); b.label.position.y = BOOTH_H + 1.4;
+      return;
+    }
+    const on = nearSet.has(b); b.lit += ((on ? 1 : 0) - b.lit) * Math.min(1, dt * 8);
+    const bob = on ? Math.abs(Math.sin(t * 3 + b.phase)) * 0.22 : 0;
+    b.mesh.position.y = BOOTH_H / 2 + bob * b.lit;
+    b.ring.material.opacity = b.lit * (0.35 + 0.25 * Math.sin(t * 4 + b.phase));
+    const glow = on ? 0.1 + 0.08 * Math.sin(t * 4 + b.phase) : 0;
+    b.side.emissive.setRGB(glow, glow * .35, glow * .6); b.top.emissive.setRGB(glow, glow * .35, glow * .6);
+    const seen = state.seen.has(b.code);
+    const target = !!((focus && focus.b === b) || (boothGuide && boothGuide.b === b));
+    b.label.visible = seen || target; b.label.material.opacity = on || target ? 1 : 0.55; b.label.renderOrder = on || target ? 12 : 10;
+    b.label.scale.copy(b.label.userData.base).multiplyScalar(on || target ? 1 : 0.62); b.label.position.y = BOOTH_H + 1.4 + bob * b.lit;
+  });
+  // camera
+  if (isOrg) camTarget.lerp(tmpV.set(org.cam.x, 0, org.cam.z), Math.min(1, dt * 8));
+  else if (focus) camTarget.lerp(tmpV.set(focus.b.cx, 0, focus.b.cz), Math.min(1, dt * 3));
+  else camTarget.lerp(tmpV.set(state.pos.x, 0, state.pos.z), Math.min(1, dt * 3.5));
+  camera.position.copy(camTarget).add(CAM_OFF); camera.lookAt(camTarget);
+}
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt, now / 1000);
+  tickClock(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+setInterval(() => { if (state.mode === 'gps' && state.started) setStatus(); if (!document.getElementById('mapView').hidden) drawMap(); updateBadge(); if (!document.getElementById('notifOverlay').hidden) renderNotif(); }, 1000);
+updateBadge();
+renderMissions(); setStatus(); setMode('sim'); state.started = false; setStatus();
+renderRoleCards(); renderSyncState();
+(async () => { if (!(window.claude && window.claude.use)) await new Promise(r => setTimeout(r, 400)); initSync(); })();
+requestAnimationFrame(loop);
+window.__wf = state;
+window.__dbg = { BOOTHS, org, camera, Sync, screenOf: b => { const v = new THREE.Vector3(b.cx, BOOTH_H, b.cz).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } };
+})();
+</script>
